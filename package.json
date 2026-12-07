@@ -7,9 +7,7 @@
     "build": "next build",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "test:rules": "firebase emulators:exec --only firestore \"vitest run --config vitest.rules.config.ts\"",
-    "bootstrap-admin": "node scripts/bootstrap-admin.mjs",
-    "deploy": "npm run build && firebase deploy --only hosting,firestore"
+    "test:rules": "npx firebase-tools emulators:exec --only firestore --project chantier-rules-test \"vitest run --config vitest.rules.config.ts\""
   },
   "dependencies": {
     "firebase": "^12.19.0",
@@ -28,8 +26,6 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "firebase-admin": "^14.5.1",
-    "firebase-tools": "^15.38.1",
     "jsdom": "^31.0.1",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
