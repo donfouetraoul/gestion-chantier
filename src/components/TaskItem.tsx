@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import type { Role } from "@/types/user";
 import { Copy, Pencil, Trash2 } from "lucide-react";
 import { Accordion } from "@/components/ui/Accordion";
 import { KebabMenu } from "@/components/ui/KebabMenu";
@@ -11,7 +12,7 @@ import {
   PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, TASK_STATUS_STYLES, canChangeStatus, formatMinutes, isTaskLate, parseDuration, type Task, type TaskStatus,
 } from "@/lib/tasks";
 
-export interface Me { uid: string; role: "admin" | "manager" | "worker"; displayName: string }
+export interface Me { uid: string; role: Role; displayName: string }
 
 /** Une tâche (accordéon) : statut, temps réel, commentaires, photos. Le staff dispose en plus du menu ⋮. */
 export function TaskItem({ task, me, nameOf, showRoom, onEdit, onDuplicate, onDelete }: {
@@ -64,7 +65,7 @@ export function TaskItem({ task, me, nameOf, showRoom, onEdit, onDuplicate, onDe
         {task.description && <p className="whitespace-pre-wrap">{task.description}</p>}
         <p className="text-slate-500">
           {task.categoryId && `${categoryLabel(task.categoryId)} · `}Estimé : {formatMinutes(task.estimatedMinutes)} · Réel : {formatMinutes(task.actualMinutes)}
-          {task.assigneeIds.length > 0 && ` · ${task.assigneeIds.map(nameOf).join(", ")}`}
+          {[...task.assigneeIds, ...(task.externalIds ?? [])].length > 0 && ` · ${[...task.assigneeIds, ...(task.externalIds ?? [])].map(nameOf).join(", ")}`}
         </p>
         {task.status === "blocked" && task.blockedReason && <p className="text-red-600 dark:text-red-400">Motif : {task.blockedReason}</p>}
         {error && <p role="alert" className="text-red-600 dark:text-red-400">{error}</p>}

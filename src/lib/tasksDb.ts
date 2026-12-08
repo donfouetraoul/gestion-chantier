@@ -60,7 +60,7 @@ export function createTasks(projectId: string, roomId: string, roomLabel: string
       const ref = doc(collection(db, "tasks"));
       const task: Task = {
         id: ref.id, projectId, roomId, roomLabel, name: d.name.trim(), description: d.description.trim(), categoryId: d.categoryId,
-        priority: d.priority, assigneeIds: d.assigneeIds, estimatedMinutes: d.estimatedMinutes, actualMinutes: 0, dueDate: d.dueDate,
+        priority: d.priority, assigneeIds: d.assigneeIds, externalIds: d.externalIds, estimatedMinutes: d.estimatedMinutes, actualMinutes: 0, dueDate: d.dueDate,
         status: "todo", blockedReason: "", order: order++,
       };
       const { id: _id, ...data } = task;
@@ -76,7 +76,7 @@ export async function updateTask(task: Task, d: TaskDraft): Promise<void> {
   const { id, ...rest } = task;
   await updateDoc(doc(getFirebase().db, "tasks", id), {
     ...rest, name: d.name.trim(), description: d.description.trim(), categoryId: d.categoryId, priority: d.priority,
-    assigneeIds: d.assigneeIds, estimatedMinutes: d.estimatedMinutes, dueDate: d.dueDate, updatedAt: serverTimestamp(),
+    assigneeIds: d.assigneeIds, externalIds: d.externalIds, estimatedMinutes: d.estimatedMinutes, dueDate: d.dueDate, updatedAt: serverTimestamp(),
   });
 }
 

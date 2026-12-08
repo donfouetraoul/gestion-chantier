@@ -79,7 +79,7 @@ const FLOW: Record<ProjectStatus, ProjectStatus[]> = {
 
 export function allowedTransitions(from: ProjectStatus, role: Role): ProjectStatus[] {
   if (role === "worker") return [];
-  return FLOW[from].filter((to) => role === "admin" || (to !== "invoiced" && from !== "invoiced"));
+  return FLOW[from].filter((to) => role === "admin" || role === "superadmin" || (to !== "invoiced" && from !== "invoiced"));
 }
 
 /** Champs à mettre à jour lors d'un changement de statut (dates automatiques). */
@@ -164,15 +164,17 @@ export interface Installment {
 }
 
 export interface ProjectFinance {
-  billedAmount: number; // centimes
+  billedAmount: number; // centimes, TTC
   depositAmount: number;
+  materialAmount: number; // centimes TTC : part « matériel fourni » comprise dans le montant facturé (0 si aucune)
   installments: Installment[];
 }
 
-export const emptyFinance = (): ProjectFinance => ({ billedAmount: 0, depositAmount: 0, installments: [] });
+export const emptyFinance = (): ProjectFinance => ({ billedAmount: 0, depositAmount: 0, materialAmount: 0, installments: [] });
 
 export function validateFinance(f: ProjectFinance): string | null {
   if (f.depositAmount > f.billedAmount) return "L'acompte dépasse le montant facturé.";
+  if (f.materialAmount < 0 || f.materialAmount > f.billedAmount) return "Le matériel dépasse le montant facturé.";
   for (const i of f.installments) {
     if (!isIsoDate(i.dueDate)) return "Chaque échéance doit avoir une date valide.";
     if (!(i.amount > 0)) return "Chaque échéance doit avoir un montant supérieur à 0.";

@@ -9,12 +9,12 @@ const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text
 export interface Assignable { uid: string; displayName: string }
 
 export function draftFromTask(t: Task): TaskDraft {
-  return { name: t.name, description: t.description, categoryId: t.categoryId, priority: t.priority, assigneeIds: t.assigneeIds, estimatedMinutes: t.estimatedMinutes, dueDate: t.dueDate };
+  return { name: t.name, description: t.description, categoryId: t.categoryId, priority: t.priority, assigneeIds: t.assigneeIds, externalIds: t.externalIds, estimatedMinutes: t.estimatedMinutes, dueDate: t.dueDate };
 }
 
 /** Création / modification d'une tâche (staff). Les intervenants proposés sont ceux affectés au projet. */
-export function TaskForm({ title, initial, assignable, onSave, onClose }: {
-  title: string; initial: TaskDraft; assignable: Assignable[]; onSave: (d: TaskDraft) => Promise<void>; onClose: () => void;
+export function TaskForm({ title, initial, assignable, externals = [], onSave, onClose }: {
+  title: string; initial: TaskDraft; assignable: Assignable[]; externals?: { id: string; name: string }[]; onSave: (d: TaskDraft) => Promise<void>; onClose: () => void;
 }) {
   const [d, setD] = useState<TaskDraft>(initial);
   const [duration, setDuration] = useState(initial.estimatedMinutes ? formatMinutes(initial.estimatedMinutes).replace(" h ", "h") : "");
@@ -32,6 +32,7 @@ export function TaskForm({ title, initial, assignable, onSave, onClose }: {
     try { await onSave(draft); onClose(); } catch { setError("Enregistrement refusé ou impossible."); setBusy(false); }
   }
 
+  const toggleExt = (id: string) => setD((x) => ({ ...x, externalIds: x.externalIds.includes(id) ? x.externalIds.filter((i) => i !== id) : [...x.externalIds, id] }));
   const toggle = (uid: string) => setD((x) => ({ ...x, assigneeIds: x.assigneeIds.includes(uid) ? x.assigneeIds.filter((i) => i !== uid) : [...x.assigneeIds, uid] }));
 
   return (
@@ -62,6 +63,13 @@ export function TaskForm({ title, initial, assignable, onSave, onClose }: {
             <label key={u.uid} className="flex items-center gap-2"><input type="checkbox" checked={d.assigneeIds.includes(u.uid)} onChange={() => toggle(u.uid)} /> {u.displayName}</label>
           ))}
         </fieldset>
+        {externals.length > 0 && (
+          <fieldset className="space-y-1 text-sm"><legend>Intervenants externes (sans accès à l'application)</legend>
+            {externals.map((x) => (
+              <label key={x.id} className="flex items-center gap-2"><input type="checkbox" checked={d.externalIds.includes(x.id)} onChange={() => toggleExt(x.id)} /> {x.name}</label>
+            ))}
+          </fieldset>
+        )}
         {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
         <button disabled={busy} className="w-full rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-white disabled:opacity-60">Enregistrer</button>
       </form>

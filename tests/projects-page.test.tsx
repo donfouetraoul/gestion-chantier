@@ -25,6 +25,11 @@ vi.mock("@/lib/tasksDb", () => ({
   createTasks: vi.fn(), updateTask: vi.fn(), deleteTask: vi.fn(), syncRoomLabel: vi.fn(), setTaskStatus: vi.fn(), setActualMinutes: vi.fn(),
   addComment: vi.fn(), deleteComment: vi.fn(), addPhoto: vi.fn(), deletePhoto: vi.fn(),
 }));
+vi.mock("@/lib/externalsDb", () => ({
+  watchProjectLines: (_id: string, cb: (d: unknown) => void) => { cb([]); return () => {}; },
+  watchExternals: (cb: (d: unknown) => void) => { cb([]); return () => {}; },
+  addLine: vi.fn(), updateLine: vi.fn(), deleteLine: vi.fn(), createExternal: vi.fn(), deleteProjectLines: vi.fn(),
+}));
 vi.mock("@/lib/clientsDb", () => ({ watchClients: (cb: (d: unknown) => void) => { h.cb.clients = cb; return () => {}; } }));
 vi.mock("@/lib/access", () => ({ watchUsers: (cb: (d: unknown) => void) => { h.cb.users = cb; return () => {}; } }));
 vi.mock("@/components/AuthProvider", () => ({
@@ -112,7 +117,7 @@ describe("Page Projets (intégration)", () => {
     const call = h.saveProject.mock.calls[0] as unknown as unknown[];
     expect(call[0]).toBe("1");
     expect(call[3]).toEqual({
-      billedAmount: 1000000, depositAmount: 300050, installments: [{ dueDate: "2027-01-15", amount: 699950, paid: false }],
+      billedAmount: 1000000, materialAmount: 0, depositAmount: 300050, installments: [{ dueDate: "2027-01-15", amount: 699950, paid: false }],
     });
   });
 

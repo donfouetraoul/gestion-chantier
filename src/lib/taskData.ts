@@ -10,6 +10,7 @@ export function parseTask(id: string, d: DocumentData): Task {
     id, projectId: str(d.projectId), roomId: str(d.roomId), roomLabel: str(d.roomLabel), name: str(d.name), description: str(d.description),
     categoryId: str(d.categoryId), priority: PRIORITIES.includes(d.priority) ? d.priority : "normal",
     assigneeIds: Array.isArray(d.assigneeIds) ? d.assigneeIds.filter((x: unknown): x is string => typeof x === "string") : [],
+    externalIds: Array.isArray(d.externalIds) ? d.externalIds.filter((x: unknown): x is string => typeof x === "string") : [],
     estimatedMinutes: num(d.estimatedMinutes), actualMinutes: num(d.actualMinutes), dueDate: str(d.dueDate),
     status: TASK_STATUSES.includes(d.status) ? d.status : "todo", blockedReason: str(d.blockedReason), order: num(d.order),
   };

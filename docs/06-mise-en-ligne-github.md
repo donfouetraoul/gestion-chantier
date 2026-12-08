@@ -8,7 +8,7 @@ Le dépôt doit être **Public** (GitHub Pages gratuit l'exige). Ce n'est pas un
 
 ## Partie A — Firebase (5 min)
 1. **Authentication → Méthode de connexion → Google → Activer.** Choisissez votre e-mail comme « e-mail d'assistance » → Enregistrer.
-2. **Firestore Database → Règles** : ouvrez le fichier `firestore.rules` (Bloc-notes), cherchez `REMPLACER-PAR-VOTRE-EMAIL@gmail.com`, remplacez-le par **votre adresse Google, en minuscules**. Copiez TOUT le fichier, collez-le dans la console à la place de l'ancien contenu → **Publier**.
+2. **Firestore Database → Règles** : ouvrez le fichier `firestore.rules` (Bloc-notes), (plus rien à remplacer : les adresses de l'administrateur sont déjà écrites). Copiez TOUT le fichier, collez-le dans la console à la place de l'ancien contenu → **Publier**.
 3. (Rien d'autre : plus besoin de créer l'administrateur à la main.)
 
 ## Partie B — GitHub (10 min)

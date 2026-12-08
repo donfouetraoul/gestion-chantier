@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { BarChart3, Building2, Euro, HardHat, ListChecks, LogOut, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
+import { BarChart3, Building2, Euro, HardHat, ListChecks, Contact, LogOut, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useAuth } from "./AuthProvider";
+import { InstallButton } from "./InstallButton";
 import { ThemeToggle } from "./ThemeToggle";
 import { CURRENT_PHASE, ROLE_LABELS, navForRole, type NavItem } from "@/lib/auth/rbac";
 import type { UserProfile } from "@/types/user";
@@ -13,6 +14,7 @@ const ICONS: Record<NavItem["icon"], LucideIcon> = {
   clients: Building2,
   projects: HardHat,
   tasks: ListChecks,
+  externals: Contact,
   maintenance: Wrench,
   finance: Euro,
   users: Users,
@@ -66,6 +68,7 @@ export function AppShell({ profile, children }: { profile: UserProfile; children
             <p className="text-xs text-slate-500 dark:text-slate-400">{ROLE_LABELS[profile.role]}</p>
           </Link>
           <div className="flex items-center gap-2">
+            <InstallButton short />
             <ThemeToggle />
             <button
               onClick={signOut}

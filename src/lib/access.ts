@@ -26,18 +26,28 @@ export function buildAccessRequest(user: { email: string | null; displayName: st
 export async function claimOwnerIfEligible(user: User): Promise<boolean> {
   const { db } = getFirebase();
   const { email, displayName } = buildAccessRequest(user);
-  try {
-    await setDoc(doc(db, "users", user.uid), {
-      email, displayName, role: "admin", active: true,
-      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-    });
-  } catch {
-    return false;
+  // Les adresses autorisées sont écrites dans firestore.rules : le propriétaire devient « superadmin »,
+  // le chef de chantier « admin ». On tente les deux rôles ; les règles n'en acceptent qu'un au maximum.
+  let created: Role | null = null;
+  for (const role of ["superadmin", "admin"] as const) {
+    try {
+      await setDoc(doc(db, "users", user.uid), {
+        email, displayName, role, active: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      created = role;
+      break;
+    } catch {
+      /* essai suivant */
+    }
   }
-  const settings = doc(db, "settings", "app");
-  if (!(await getDoc(settings)).exists()) {
-    await setDoc(settings, { maintenancePercent: 2, updatedAt: serverTimestamp() });
+  if (!created) return false;
+  if (created === "superadmin") {
+    try {
+      const settings = doc(db, "settings", "app");
+      if (!(await getDoc(settings)).exists()) await setDoc(settings, { maintenancePercent: 2, updatedAt: serverTimestamp() });
+    } catch { /* sans gravité : réglage créé plus tard */ }
   }
+  await deleteDoc(doc(db, "accessRequests", user.uid)).catch(() => {});
   return true;
 }
 

@@ -106,7 +106,7 @@ describe("montants et finance", () => {
     for (const bad of ["", "-1", "1,234", "abc", "100000000"]) expect(parseAmountCents(bad)).toBeNull();
   });
   it("validateFinance : acompte ≤ facturé, échéances valides, total ≤ facturé", () => {
-    const f = { billedAmount: 100000, depositAmount: 30000, installments: [{ dueDate: "2026-12-31", amount: 70000, paid: false }] };
+    const f = { billedAmount: 100000, materialAmount: 0, depositAmount: 30000, installments: [{ dueDate: "2026-12-31", amount: 70000, paid: false }] };
     expect(validateFinance(f)).toBeNull();
     expect(validateFinance({ ...f, depositAmount: 200000 })).toMatch(/acompte/i);
     expect(validateFinance({ ...f, installments: [{ dueDate: "", amount: 10, paid: false }] })).toMatch(/date/);
@@ -116,7 +116,7 @@ describe("montants et finance", () => {
   });
   it("financeSummary : reçu = acompte + échéances payées", () => {
     const s = financeSummary({
-      billedAmount: 100000, depositAmount: 30000,
+      billedAmount: 100000, materialAmount: 0, depositAmount: 30000,
       installments: [{ dueDate: "2026-12-01", amount: 30000, paid: true }, { dueDate: "2027-01-01", amount: 20000, paid: false }],
     });
     expect(s).toEqual({ received: 60000, outstanding: 40000, unscheduled: 20000 });

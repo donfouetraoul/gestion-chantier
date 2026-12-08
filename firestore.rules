@@ -18,7 +18,10 @@ service cloud.firestore {
     function hasProfile() { return signedIn() && exists(profilePath()); }
     function profile() { return get(profilePath()).data; }
     function isActive() { return hasProfile() && profile().active == true; }
-    function isAdmin() { return isActive() && profile().role == 'admin'; }
+    // Super administrateur : propriétaire de l'application (évolutions, pourcentage de maintenance).
+    function isSuperAdmin() { return isActive() && profile().role == 'superadmin'; }
+    // Administrateur = chef de chantier gérant (projets, clients, équipe, montants). Le super admin a les mêmes droits.
+    function isAdmin() { return isActive() && profile().role in ['admin', 'superadmin']; }
     function isManager() { return isActive() && profile().role == 'manager'; }
     function isStaff() { return isAdmin() || isManager(); }
 
@@ -33,7 +36,9 @@ service cloud.firestore {
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
-    function validRole(r) { return r in ['admin', 'manager', 'worker']; }
+    function validRole(r) { return r in ['superadmin', 'admin', 'manager', 'worker']; }
+    // Seul le super admin peut attribuer ou modifier le rôle « superadmin ».
+    function roleAllowed(r) { return r != 'superadmin' || isSuperAdmin(); }
     function validContact() {
       return request.resource.data.displayName is string
         && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 80
@@ -83,7 +88,7 @@ service cloud.firestore {
         && validRoomFields();
     }
     function validTask() {
-      return request.resource.data.keys().hasOnly(['projectId', 'roomId', 'roomLabel', 'name', 'description', 'categoryId', 'priority', 'assigneeIds', 'estimatedMinutes', 'actualMinutes', 'dueDate', 'status', 'blockedReason', 'order', 'createdBy', 'createdAt', 'updatedAt'])
+      return request.resource.data.keys().hasOnly(['projectId', 'roomId', 'roomLabel', 'name', 'description', 'categoryId', 'priority', 'assigneeIds', 'externalIds', 'estimatedMinutes', 'actualMinutes', 'dueDate', 'status', 'blockedReason', 'order', 'createdBy', 'createdAt', 'updatedAt'])
         && request.resource.data.projectId is string && request.resource.data.projectId.size() > 0
         && request.resource.data.roomId is string && request.resource.data.roomId.size() > 0
         && request.resource.data.name is string
@@ -91,6 +96,7 @@ service cloud.firestore {
         && request.resource.data.status in ['todo', 'in_progress', 'blocked', 'done']
         && request.resource.data.priority in ['low', 'normal', 'high', 'urgent']
         && request.resource.data.assigneeIds is list && request.resource.data.assigneeIds.size() <= 20
+        && request.resource.data.get('externalIds', []) is list && request.resource.data.get('externalIds', []).size() <= 20
         && request.resource.data.get('estimatedMinutes', 0) is number
         && request.resource.data.get('estimatedMinutes', 0) >= 0 && request.resource.data.get('estimatedMinutes', 0) <= 60000
         && request.resource.data.get('dueDate', '') is string && request.resource.data.get('dueDate', '').size() <= 10
@@ -100,10 +106,14 @@ service cloud.firestore {
       return /databases/$(database)/documents/invitations/$(request.auth.token.email);
     }
 
-    // >>> À MODIFIER : votre adresse Google (en minuscules). Seul ce compte Google peut
-    // >>> devenir administrateur par lui-même lors de sa toute première connexion.
-    function isOwnerEmail() {
+    // Comptes Google autorisés à se créer EUX-MÊMES à la toute première connexion (aucune action manuelle).
+    // Pour changer une adresse : modifier ici puis republier les règles dans la console Firebase.
+    function isOwnerEmail() {   // super administrateur (propriétaire de l'application)
       return request.auth.token.email == 'donfouetplatini@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function isBossEmail() {    // administrateur = chef de chantier (Djince)
+      return request.auth.token.email == 'makendyfrance@gmail.com'
         && request.auth.token.email_verified == true;
     }
 
@@ -113,11 +123,13 @@ service cloud.firestore {
       allow get: if signedIn() && (uid() == userId || isActive());
       allow list: if isActive();
 
-      allow create: if (isAdmin()
-            || (signedIn() && uid() == userId && isOwnerEmail() && request.resource.data.role == 'admin')
+      allow create: if ((isAdmin() && roleAllowed(request.resource.data.role))
+            || (signedIn() && uid() == userId && isOwnerEmail() && request.resource.data.role == 'superadmin')
+            || (signedIn() && uid() == userId && isBossEmail() && request.resource.data.role == 'admin')
             // Personne invitée par l'admin : accès immédiat avec le rôle prévu dans l'invitation.
             || (signedIn() && uid() == userId && request.auth.token.email_verified == true
                 && exists(invitationPath())
+                && request.resource.data.role != 'superadmin'
                 && request.resource.data.role == get(invitationPath()).data.role
                 && request.resource.data.email == request.auth.token.email
                 && request.resource.data.active == true))
@@ -134,8 +146,10 @@ service cloud.firestore {
           && onlyChanges(['role', 'active', 'displayName', 'phone', 'updatedAt'])
           && validContact()
           && validRole(request.resource.data.role)
+          && roleAllowed(request.resource.data.role)
+          && roleAllowed(resource.data.role)   // un administrateur ne peut pas toucher au compte du super admin
           && request.resource.data.active is bool
-          && (userId != uid() || (request.resource.data.role == 'admin' && request.resource.data.active == true)))
+          && (userId != uid() || (request.resource.data.role == resource.data.role && request.resource.data.active == true)))
         // Chacun peut modifier uniquement son nom/téléphone (jamais rôle, actif, e-mail).
         || (isActive() && uid() == userId && onlyChanges(['displayName', 'phone', 'updatedAt']) && validContact());
 
@@ -162,7 +176,8 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && request.resource.data.keys().hasOnly(['email', 'role', 'invitedBy', 'createdAt'])
         && request.resource.data.email == inviteId
-        && validRole(request.resource.data.role);
+        && validRole(request.resource.data.role)
+        && request.resource.data.role != 'superadmin';
       allow delete: if isAdmin()
         || (signedIn() && request.auth.token.email_verified == true && inviteId == request.auth.token.email);
     }
@@ -178,7 +193,7 @@ service cloud.firestore {
     // ---------- Paramètres (pourcentage Maintenance Application, etc.) ----------
     match /settings/{docId} {
       allow read: if isAdmin();
-      allow write: if isAdmin()
+      allow write: if isSuperAdmin()
         && (docId != 'app'
             || (request.resource.data.maintenancePercent is number
                 && request.resource.data.maintenancePercent >= 0
@@ -224,11 +239,46 @@ service cloud.firestore {
     match /projectFinance/{projectId} {
       allow read, delete: if isAdmin();
       allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['billedAmount', 'depositAmount', 'installments', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['billedAmount', 'depositAmount', 'materialAmount', 'installments', 'updatedAt'])
         && request.resource.data.billedAmount is number && request.resource.data.billedAmount >= 0
         && request.resource.data.depositAmount is number && request.resource.data.depositAmount >= 0
         && request.resource.data.depositAmount <= request.resource.data.billedAmount
+        && request.resource.data.get('materialAmount', 0) is number
+        && request.resource.data.get('materialAmount', 0) >= 0
+        && request.resource.data.get('materialAmount', 0) <= request.resource.data.billedAmount
         && request.resource.data.installments is list && request.resource.data.installments.size() <= 60;
+    }
+
+    // ---------- Intervenants et fournisseurs externes (sans compte, sans accès à l'application) ----------
+    // Annuaire : nom, téléphone, métier. Aucun montant ici.
+    match /externals/{externalId} {
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly(['kind', 'name', 'phone', 'email', 'trade', 'notes', 'archived', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.kind in ['worker', 'supplier']
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.archived is bool
+        && request.resource.data.get('phone', '') is string && request.resource.data.get('phone', '').size() <= 30
+        && request.resource.data.get('email', '') is string && request.resource.data.get('email', '').size() <= 120
+        && request.resource.data.get('trade', '') is string && request.resource.data.get('trade', '').size() <= 60
+        && request.resource.data.get('notes', '') is string && request.resource.data.get('notes', '').size() <= 2000;
+      allow delete: if isAdmin();
+    }
+
+    // Rémunération TTC prévue par personne et par projet (FINANCIER : administrateur uniquement).
+    // Une ligne = la personne est rattachée au projet avec un montant forfaitaire TTC (en centimes), pas un taux horaire.
+    match /projectExternals/{lineId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['projectId', 'externalId', 'externalName', 'kind', 'label', 'amount', 'paid', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.projectId is string && request.resource.data.projectId.size() > 0
+        && request.resource.data.externalId is string && request.resource.data.externalId.size() > 0
+        && request.resource.data.kind in ['worker', 'supplier']
+        && request.resource.data.amount is number
+        && request.resource.data.amount >= 0 && request.resource.data.amount <= 100000000000
+        && request.resource.data.paid is bool
+        && request.resource.data.get('label', '') is string && request.resource.data.get('label', '').size() <= 120;
     }
 
     // ---------- Pièces ----------

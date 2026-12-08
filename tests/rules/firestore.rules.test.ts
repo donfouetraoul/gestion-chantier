@@ -93,20 +93,22 @@ describe("Utilisateurs", () => {
 describe("Connexion Google : propriétaire et demandes d'accès", () => {
   const owner = (uid: string, email: string, verified = true) =>
     env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
-  const adminDoc = (email: string) => ({ email, displayName: "Djince", role: "admin", active: true });
+  const adminDoc = (email: string) => ({ email, displayName: "Djince", role: "superadmin", active: true });
+  const OWNER = "donfouetplatini@gmail.com";
+  const BOSS = "makendyfrance@gmail.com";
 
-  it("le propriétaire (e-mail des règles) crée son profil admin", async () => {
-    await assertSucceeds(setDoc(doc(owner("own", "remplacer-par-votre-email@gmail.com"), "users/own"), adminDoc("x")));
+  it("le propriétaire (e-mail des règles) crée son profil super admin", async () => {
+    await assertSucceeds(setDoc(doc(owner("own", "donfouetplatini@gmail.com"), "users/own"), adminDoc("x")));
   });
   it("un autre compte Google ne peut pas s'auto-créer admin", async () => {
     await assertFails(setDoc(doc(owner("evil", "pirate@gmail.com"), "users/evil"), adminDoc("pirate@gmail.com")));
   });
   it("e-mail propriétaire non vérifié : refusé", async () => {
-    await assertFails(setDoc(doc(owner("own", "remplacer-par-votre-email@gmail.com", false), "users/own"), adminDoc("x")));
+    await assertFails(setDoc(doc(owner("own", "donfouetplatini@gmail.com", false), "users/own"), adminDoc("x")));
   });
-  it("le propriétaire ne peut créer que SON profil, et uniquement admin", async () => {
-    await assertFails(setDoc(doc(owner("own", "remplacer-par-votre-email@gmail.com"), "users/autre"), adminDoc("x")));
-    await assertFails(setDoc(doc(owner("own", "remplacer-par-votre-email@gmail.com"), "users/own"), { ...adminDoc("x"), role: "worker" }));
+  it("le propriétaire ne peut créer que SON profil, et uniquement super admin", async () => {
+    await assertFails(setDoc(doc(owner("own", "donfouetplatini@gmail.com"), "users/autre"), adminDoc("x")));
+    await assertFails(setDoc(doc(owner("own", "donfouetplatini@gmail.com"), "users/own"), { ...adminDoc("x"), role: "worker" }));
   });
   it("demande d'accès : on peut créer la sienne avec son e-mail, pas celle d'un autre", async () => {
     const db = owner("new1", "nouveau@gmail.com");
@@ -394,5 +396,59 @@ describe("Phase 6 : tâches, commentaires, photos", () => {
     await assertFails(updateDoc(doc(as("w1"), "projects/p1"), { progress: 140 }));
     await assertFails(updateDoc(doc(as("w1"), "projects/p1"), { name: "Piraté", progress: 40 }));
     await assertFails(updateDoc(doc(as("w2"), "projects/p1"), { progress: 40 }));
+  });
+});
+
+describe("Phase 6b : super admin, administrateur (Djince), équipe externe", () => {
+  const g = (uid: string, email: string, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
+  const prof = (email: string, role: string) => ({ email, displayName: "X", role, active: true });
+  const BOSS = "makendyfrance@gmail.com";
+
+  it("Djince obtient automatiquement le rôle administrateur, pas super admin", async () => {
+    await assertSucceeds(setDoc(doc(g("dj", BOSS), "users/dj"), prof(BOSS, "admin")));
+    await assertFails(setDoc(doc(g("dj2", BOSS), "users/dj2"), prof(BOSS, "superadmin")));
+  });
+  it("e-mail de Djince non vérifié ou autre compte : refusé", async () => {
+    await assertFails(setDoc(doc(g("dj", BOSS, false), "users/dj"), prof(BOSS, "admin")));
+    await assertFails(setDoc(doc(g("x", "autre@gmail.com"), "users/x"), prof("autre@gmail.com", "admin")));
+  });
+  it("seul le super admin crée/attribue le rôle super admin ; l'admin ne touche pas son compte", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "users/super1"), prof("s@x.fr", "superadmin")); });
+    await assertFails(updateDoc(doc(as("admin1"), "users/w1"), { role: "superadmin" }));
+    await assertFails(updateDoc(doc(as("admin1"), "users/super1"), { active: false }));
+    await assertFails(updateDoc(doc(as("admin1"), "users/admin1"), { role: "superadmin" }));
+    await assertSucceeds(updateDoc(doc(as("super1"), "users/w1"), { role: "manager" }));
+    await assertFails(setDoc(doc(as("admin1"), "invitations/z@x.fr"), { email: "z@x.fr", role: "superadmin", invitedBy: "admin1" }));
+  });
+  it("pourcentage de maintenance : lecture admin, écriture super admin seulement", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "users/super1"), prof("s@x.fr", "superadmin")); });
+    await assertSucceeds(getDoc(doc(as("admin1"), "settings/app")));
+    await assertFails(updateDoc(doc(as("admin1"), "settings/app"), { maintenancePercent: 5 }));
+    await assertSucceeds(updateDoc(doc(as("super1"), "settings/app"), { maintenancePercent: 3 }));
+  });
+  const ext = { kind: "worker", name: "Paul", phone: "0612345678", email: "", trade: "Électricien", notes: "", archived: false, createdBy: "admin1" };
+  it("annuaire externe : staff écrit, intervenant ne voit rien", async () => {
+    await assertSucceeds(setDoc(doc(as("mgr1"), "externals/e1"), ext));
+    await assertFails(setDoc(doc(as("mgr1"), "externals/e2"), { ...ext, kind: "client" }));
+    await assertFails(setDoc(doc(as("mgr1"), "externals/e3"), { ...ext, name: "" }));
+    await assertFails(getDoc(doc(as("w1"), "externals/e1")));
+  });
+  const line = { projectId: "p1", externalId: "e1", externalName: "Paul", kind: "worker", label: "Élec", amount: 120000, paid: false, createdBy: "admin1" };
+  it("rémunération TTC : administrateur seulement (jamais chef de chantier ni intervenant)", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "projectExternals/l1"), line));
+    await assertFails(setDoc(doc(as("admin1"), "projectExternals/l2"), { ...line, amount: -1 }));
+    await assertFails(setDoc(doc(as("mgr1"), "projectExternals/l3"), line));
+    await assertFails(getDoc(doc(as("mgr1"), "projectExternals/l1")));
+    await assertFails(getDoc(doc(as("w1"), "projectExternals/l1")));
+  });
+  it("matériel TTC : ≤ montant facturé, admin seulement", async () => {
+    const f = { billedAmount: 100000, depositAmount: 0, materialAmount: 30000, installments: [] };
+    await assertSucceeds(setDoc(doc(as("admin1"), "projectFinance/p1"), f));
+    await assertFails(setDoc(doc(as("admin1"), "projectFinance/p1"), { ...f, materialAmount: 100001 }));
+    await assertFails(setDoc(doc(as("mgr1"), "projectFinance/p1"), f));
+  });
+  it("tâche affectée à un intervenant externe : champ externalIds accepté", async () => {
+    const task = { projectId: "p1", roomId: "r1", roomLabel: "Salon", name: "Peindre", description: "", categoryId: "", priority: "normal", assigneeIds: [], externalIds: ["e1"], estimatedMinutes: 0, actualMinutes: 0, dueDate: "", status: "todo", blockedReason: "", order: 1, createdBy: "mgr1" };
+    await assertSucceeds(setDoc(doc(as("mgr1"), "tasks/ext1"), task));
   });
 });

@@ -25,8 +25,8 @@ function Bar({ value }: { value: number }) {
 }
 
 /** Pièces d'un projet : ajout (plusieurs du même type), statut, avancement. Monté seulement quand la fiche est dépliée. */
-export function RoomsSection({ project, canEdit, uid, me, users = [] }: {
-  project: Project; canEdit: boolean; uid: string; me?: Me; users?: { uid: string; displayName: string }[];
+export function RoomsSection({ project, canEdit, uid, me, users = [], externals = [] }: {
+  project: Project; canEdit: boolean; uid: string; me?: Me; users?: { uid: string; displayName: string }[]; externals?: { id: string; name: string }[];
 }) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -34,7 +34,7 @@ export function RoomsSection({ project, canEdit, uid, me, users = [] }: {
   const [library, setLibrary] = useState<Room | null>(null);
   const who: Me = me ?? { uid, role: canEdit ? "manager" : "worker", displayName: "" };
   const assignable: Assignable[] = project.memberIds.map((id) => ({ uid: id, displayName: users.find((u) => u.uid === id)?.displayName ?? "Intervenant" }));
-  const nameOf = (id: string) => users.find((u) => u.uid === id)?.displayName ?? "Intervenant";
+  const nameOf = (id: string) => users.find((u) => u.uid === id)?.displayName ?? externals.find((x) => x.id === id)?.name ?? "Intervenant";
   const [type, setType] = useState("living");
   const [qty, setQty] = useState(1);
   const [custom, setCustom] = useState("");
@@ -158,7 +158,7 @@ export function RoomsSection({ project, canEdit, uid, me, users = [] }: {
         </div>
       )}
       {taskForm && (
-        <TaskForm title={taskForm.task ? "Modifier la tâche" : `Nouvelle tâche — ${taskForm.room.label}`} assignable={assignable}
+        <TaskForm title={taskForm.task ? "Modifier la tâche" : `Nouvelle tâche — ${taskForm.room.label}`} assignable={assignable} externals={externals}
           initial={taskForm.task ? draftFromTask(taskForm.task) : emptyDraft()} onClose={() => setTaskForm(null)}
           onSave={(d) => taskForm.task ? updateTask(taskForm.task, d) : createTasks(project.id, taskForm.room.id, taskForm.room.label, [d], uid)} />
       )}

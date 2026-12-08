@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { can, canAccessPath, navForRole } from "@/lib/auth/rbac";
+import { can, canAccessPath, isAdminRole, isStaffRole, navForRole } from "@/lib/auth/rbac";
 
 describe("rbac.can", () => {
   it("l'admin a accès aux finances, utilisateurs et statistiques", () => {
-    for (const p of ["finance.view", "finance.manage", "users.manage", "stats.view", "settings.manage"] as const) {
+    for (const p of ["finance.view", "finance.manage", "users.manage", "stats.view", "projects.manage", "clients.manage"] as const) {
       expect(can("admin", p)).toBe(true);
+      expect(can("superadmin", p)).toBe(true);
     }
   });
   it("le chef de chantier gère projets/équipes mais n'a aucun accès financier", () => {
@@ -41,5 +42,28 @@ describe("navigation et routes", () => {
   });
   it("ne confond pas un préfixe voisin (/financeX)", () => {
     expect(canAccessPath("worker", "/financement")).toBe(true);
+  });
+});
+
+describe("super administrateur et administrateur", () => {
+  it("seul le super admin gère les paramètres (pourcentage de maintenance)", () => {
+    expect(can("superadmin", "settings.manage")).toBe(true);
+    expect(can("admin", "settings.manage")).toBe(false);
+    expect(navForRole("admin").map((i) => i.href)).not.toContain("/settings");
+    expect(navForRole("superadmin").map((i) => i.href)).toContain("/settings");
+  });
+  it("l'administrateur (chef de chantier) voit projets, équipe externe, finances et accès", () => {
+    const hrefs = navForRole("admin").map((i) => i.href);
+    for (const h of ["/projects", "/externals", "/finance", "/users", "/clients", "/tasks"]) expect(hrefs).toContain(h);
+  });
+  it("un intervenant ne voit pas l'équipe externe", () => {
+    expect(navForRole("worker").map((i) => i.href)).not.toContain("/externals");
+    expect(canAccessPath("worker", "/externals")).toBe(false);
+  });
+  it("isAdminRole / isStaffRole", () => {
+    expect(isAdminRole("superadmin") && isAdminRole("admin")).toBe(true);
+    expect(isAdminRole("manager")).toBe(false);
+    expect(isStaffRole("manager")).toBe(true);
+    expect(isStaffRole("worker")).toBe(false);
   });
 });

@@ -6,7 +6,7 @@ import { LIBRARY, averageMinutes } from "@/lib/library";
 import { fitSize } from "@/lib/image";
 
 const t = (o: Partial<Task>): Task => ({
-  id: "x", projectId: "p", roomId: "r", roomLabel: "Salon", name: "T", description: "", categoryId: "", priority: "normal", assigneeIds: [],
+  id: "x", projectId: "p", roomId: "r", roomLabel: "Salon", name: "T", description: "", categoryId: "", priority: "normal", assigneeIds: [], externalIds: [],
   estimatedMinutes: 0, actualMinutes: 0, dueDate: "", status: "todo", blockedReason: "", order: 1, ...o,
 });
 

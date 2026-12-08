@@ -24,6 +24,7 @@ export interface Task {
   categoryId: string;
   priority: TaskPriority;
   assigneeIds: string[];
+  externalIds: string[]; // intervenants externes (sans compte)
   estimatedMinutes: number;
   actualMinutes: number;
   dueDate: string; // AAAA-MM-JJ ou ""
@@ -38,11 +39,12 @@ export interface TaskDraft {
   categoryId: string;
   priority: TaskPriority;
   assigneeIds: string[];
+  externalIds: string[];
   estimatedMinutes: number;
   dueDate: string;
 }
 
-export const emptyDraft = (): TaskDraft => ({ name: "", description: "", categoryId: "", priority: "normal", assigneeIds: [], estimatedMinutes: 0, dueDate: "" });
+export const emptyDraft = (): TaskDraft => ({ name: "", description: "", categoryId: "", priority: "normal", assigneeIds: [], externalIds: [], estimatedMinutes: 0, dueDate: "" });
 
 export function validateTaskDraft(d: TaskDraft): string | null {
   if (!d.name.trim()) return "Le nom de la tâche est obligatoire.";
@@ -50,7 +52,7 @@ export function validateTaskDraft(d: TaskDraft): string | null {
   if (d.description.length > 2000) return "La description est trop longue (2000 caractères maximum).";
   if (d.estimatedMinutes < 0 || d.estimatedMinutes > 60000) return "Le temps estimé est invalide.";
   if (d.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(d.dueDate)) return "La date prévue est invalide.";
-  if (d.assigneeIds.length > 20) return "20 intervenants maximum par tâche.";
+  if (d.assigneeIds.length > 20 || d.externalIds.length > 20) return "20 intervenants maximum par tâche.";
   return null;
 }
 
@@ -108,6 +110,6 @@ export function groupMyTasks(tasks: Task[], today: string): MyTaskGroups {
 
 /** Le staff change toutes les tâches ; un intervenant seulement celles qui lui sont affectées. */
 export function canChangeStatus(role: string | undefined, uid: string, t: Pick<Task, "assigneeIds">): boolean {
-  if (role === "admin" || role === "manager") return true;
+  if (role === "superadmin" || role === "admin" || role === "manager") return true;
   return role === "worker" && t.assigneeIds.includes(uid);
 }

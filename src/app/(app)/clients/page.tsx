@@ -1,4 +1,5 @@
 "use client";
+import { isAdminRole } from "@/lib/auth/rbac";
 import { useEffect, useMemo, useState } from "react";
 import { Archive, ArchiveRestore, Building2, Copy, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, User } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -69,7 +70,7 @@ export default function ClientsPage() {
   const shown = useMemo(() => filterClients(clients, { query, showArchived }), [clients, query, showArchived]);
   if (state.status !== "ready") return null;
   const { profile } = state;
-  const isAdmin = profile.role === "admin";
+  const isAdmin = isAdminRole(profile.role);
 
   async function run(action: () => Promise<void>) {
     setError(null);

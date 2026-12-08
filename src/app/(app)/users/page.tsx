@@ -17,9 +17,12 @@ const input =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
 
 function RoleSelect({ value, onChange, label, disabled }: { value: Role; onChange: (r: Role) => void; label: string; disabled?: boolean }) {
+  const { state } = useAuth();
+  const isSuper = state.status === "ready" && state.profile.role === "superadmin";
+  const roles = ROLES.filter((r) => r !== "superadmin" || isSuper || value === "superadmin");
   return (
     <select aria-label={label} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value as Role)} className={input + " w-auto"}>
-      {ROLES.map((r) => (
+      {roles.map((r) => (
         <option key={r} value={r}>{ROLE_LABELS[r]}</option>
       ))}
     </select>
@@ -88,6 +91,8 @@ function InviteForm({ users, invitedBy }: { users: UserProfile[]; invitedBy: str
 }
 
 function UserCard({ u, isMe, rate }: { u: UserProfile; isMe: boolean; rate: number | undefined }) {
+  const { state } = useAuth();
+  const locked = u.role === "superadmin" && !(state.status === "ready" && state.profile.role === "superadmin");
   const [name, setName] = useState(u.displayName);
   const [phone, setPhone] = useState(u.phone ?? "");
   const [role, setRole] = useState<Role>(u.role);
@@ -120,7 +125,7 @@ function UserCard({ u, isMe, rate }: { u: UserProfile; isMe: boolean; rate: numb
     <Accordion
       title={u.displayName + (isMe ? " (vous)" : "")}
       subtitle={`${ROLE_LABELS[u.role]} · ${u.active ? "actif" : "désactivé"}${rate !== undefined ? ` · ${formatEuros(rate)}/h` : ""}`}
-      actions={isMe ? undefined : (
+      actions={isMe || locked ? undefined : (
         <KebabMenu actions={[
           u.active
             ? { label: "Désactiver l'accès", danger: true, onSelect: () => updateUserAccess(u.uid, { active: false }) }
@@ -133,7 +138,7 @@ function UserCard({ u, isMe, rate }: { u: UserProfile; isMe: boolean; rate: numb
         <label className="space-y-1 text-sm"><span>Téléphone</span><input className={input} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
         <label className="space-y-1 text-sm"><span>E-mail Google</span><input className={input} value={u.email} readOnly disabled /></label>
         <label className="space-y-1 text-sm"><span>Rôle</span>
-          <RoleSelect label={`Rôle de ${u.displayName}`} value={role} onChange={setRole} disabled={isMe} />
+          <RoleSelect label={`Rôle de ${u.displayName}`} value={role} onChange={setRole} disabled={isMe || locked} />
         </label>
         <label className="space-y-1 text-sm"><span>Taux horaire (€/h) — visible par l'administrateur seul</span>
           <input className={input} inputMode="decimal" value={rateStr} onChange={(e) => setRateStr(e.target.value)} placeholder="ex : 35,00" />

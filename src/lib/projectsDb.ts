@@ -8,6 +8,7 @@ import {
 } from "@/lib/projects";
 import type { Role } from "@/types/user";
 import { fetchRooms } from "@/lib/roomsDb";
+import { deleteProjectLines } from "@/lib/externalsDb";
 import { deleteTasksCascade, fetchTasks } from "@/lib/taskData";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -39,6 +40,7 @@ export function watchFinances(cb: (f: Record<string, ProjectFinance>) => void): 
       out[d.id] = {
         billedAmount: Number(d.get("billedAmount")) || 0,
         depositAmount: Number(d.get("depositAmount")) || 0,
+        materialAmount: Number(d.get("materialAmount")) || 0,
         installments: (d.get("installments") ?? []) as ProjectFinance["installments"],
       };
     });
@@ -88,9 +90,9 @@ export async function duplicateProject(p: Project, uid: string): Promise<void> {
       order: r.order, notes: r.notes, archived: false, createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
     tasks.forEach((t) => {
-      const { id: _t, status: _s, actualMinutes: _a, blockedReason: _b, dueDate: _d, assigneeIds: _as, ...rest } = t;
+      const { id: _t, status: _s, actualMinutes: _a, blockedReason: _b, dueDate: _d, assigneeIds: _as, externalIds: _ex, ...rest } = t;
       batch.set(doc(collection(db, "tasks")), {
-        ...rest, projectId: ref.id, roomId: roomRef.id, assigneeIds: [], status: "todo", actualMinutes: 0, blockedReason: "", dueDate: "",
+        ...rest, projectId: ref.id, roomId: roomRef.id, assigneeIds: [], externalIds: [], status: "todo", actualMinutes: 0, blockedReason: "", dueDate: "",
         createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
       });
     });
@@ -103,6 +105,7 @@ export async function deleteProject(id: string): Promise<void> {
   const { db } = getFirebase();
   const rooms = await fetchRooms(id);
   await deleteTasksCascade(await fetchTasks(id));
+  await deleteProjectLines(id).catch(() => undefined); // réservé à l'administrateur
   const batch = writeBatch(db);
   rooms.forEach((r) => batch.delete(doc(db, "rooms", r.id)));
   batch.delete(doc(db, "projects", id));

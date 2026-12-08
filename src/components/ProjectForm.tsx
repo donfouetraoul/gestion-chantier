@@ -26,6 +26,7 @@ export function ProjectForm({ initial, initialFinance, clients, users, isAdmin, 
   const [d, setD] = useState<ProjectData>(initial);
   const f0 = initialFinance ?? emptyFinance();
   const [billed, setBilled] = useState(f0.billedAmount ? centsToInput(f0.billedAmount) : "");
+  const [material, setMaterial] = useState(f0.materialAmount ? centsToInput(f0.materialAmount) : "");
   const [deposit, setDeposit] = useState(f0.depositAmount ? centsToInput(f0.depositAmount) : "");
   const [rows, setRows] = useState<Row[]>(f0.installments.map((i) => ({ dueDate: i.dueDate, amount: centsToInput(i.amount), paid: i.paid })));
   const [errors, setErrors] = useState<ProjectErrors>({});
@@ -49,13 +50,13 @@ export function ProjectForm({ initial, initialFinance, clients, users, isAdmin, 
   function buildFinance(): ProjectFinance | null | "error" {
     if (!isAdmin) return null;
     const money = (s: string) => (s.trim() === "" ? 0 : parseAmountCents(s));
-    const b = money(billed), dep = money(deposit);
+    const b = money(billed), dep = money(deposit), mat = d.materialIncluded ? money(material) : 0;
     const inst = rows.map((r) => ({ dueDate: r.dueDate, amount: parseAmountCents(r.amount), paid: r.paid }));
-    if (b === null || dep === null || inst.some((i) => i.amount === null)) {
+    if (b === null || dep === null || mat === null || inst.some((i) => i.amount === null)) {
       setFinanceError("Montant invalide (exemple : 12 500,50).");
       return "error";
     }
-    const finance: ProjectFinance = { billedAmount: b, depositAmount: dep, installments: inst as ProjectFinance["installments"] };
+    const finance: ProjectFinance = { billedAmount: b, depositAmount: dep, materialAmount: mat, installments: inst as ProjectFinance["installments"] };
     const err = validateFinance(finance);
     setFinanceError(err);
     return err ? "error" : finance;
@@ -125,10 +126,14 @@ export function ProjectForm({ initial, initialFinance, clients, users, isAdmin, 
         <fieldset className="space-y-3 rounded-xl border border-violet-300 p-3 dark:border-violet-800">
           <legend className="px-1 text-sm font-medium">Finances (visibles par l'administrateur seul)</legend>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-sm"><span>Montant facturé (€)</span>
+            <label className="space-y-1 text-sm"><span>Montant facturé TTC (€)</span>
               <input className={input} inputMode="decimal" value={billed} onChange={(e) => setBilled(e.target.value)} placeholder="ex : 12 500,00" /></label>
             <label className="space-y-1 text-sm"><span>Acompte reçu (€)</span>
               <input className={input} inputMode="decimal" value={deposit} onChange={(e) => setDeposit(e.target.value)} /></label>
+            {d.materialIncluded && (
+              <label className="space-y-1 text-sm sm:col-span-2"><span>Dont matériel fourni, TTC (€) — exclu du calcul des 2 %</span>
+                <input className={input} inputMode="decimal" value={material} onChange={(e) => setMaterial(e.target.value)} placeholder="ex : 3 000,00" /></label>
+            )}
           </div>
           <div className="space-y-2">
             <p className="text-sm">Échéances</p>

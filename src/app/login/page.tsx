@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { InstallButton } from "@/components/InstallButton";
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { HardHat } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -59,6 +60,7 @@ export default function LoginPage() {
           </svg>
           {busy ? "Connexion…" : "Se connecter avec Google"}
         </button>
+        <InstallButton className="mt-3 w-full justify-center" />
         {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       </div>
     </main>

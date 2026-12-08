@@ -3,6 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Archive, ArchiveRestore, CalendarDays, Copy, MapPin, Package, Pencil, Plus, Search, Trash2, Users as UsersIcon } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ProjectForm } from "@/components/ProjectForm";
+import { maintenanceBase } from "@/lib/maintenance";
+import { isAdminRole } from "@/lib/auth/rbac";
+import { ProjectExternals } from "@/components/ProjectExternals";
+import { watchProjectLines } from "@/lib/externalsDb";
+import type { ProjectExternalLine } from "@/lib/externals";
 import { RoomsSection } from "@/components/RoomsSection";
 import { Accordion } from "@/components/ui/Accordion";
 import { KebabMenu } from "@/components/ui/KebabMenu";
@@ -30,6 +35,10 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
   const map = mapsLink(p);
   const team = p.memberIds.map((id) => users.find((u) => u.uid === id)?.displayName ?? "Utilisateur supprimé");
   const moves = allowedTransitions(p.status, role);
+  const [lines, setLines] = useState<ProjectExternalLine[]>([]);
+  const admin = isAdminRole(role);
+  useEffect(() => (admin ? watchProjectLines(p.id, setLines) : undefined), [admin, p.id]);
+  const externals = [...new Map(lines.map((l) => [l.externalId, { id: l.externalId, name: l.externalName }])).values()];
   const sum = finance ? financeSummary(finance) : null;
   return (
     <div className="space-y-3 text-sm">
@@ -49,7 +58,7 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
         <p className="mt-1 text-slate-500">Moyenne de l'avancement des pièces ; toutes terminées ⇒ projet terminé.</p>
       </div>
 
-      <RoomsSection project={p} canEdit={role !== "worker"} uid={uid} me={{ uid, role, displayName: me }} users={users} />
+      <RoomsSection project={p} canEdit={role !== "worker"} uid={uid} me={{ uid, role, displayName: me }} users={users} externals={externals} />
 
       {moves.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
@@ -62,12 +71,15 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
         </div>
       )}
 
-      {role === "admin" && (
+      {admin && <ProjectExternals projectId={p.id} lines={lines} uid={uid} />}
+
+      {isAdminRole(role) && (
         <div className="space-y-1 rounded-xl border border-violet-300 p-3 dark:border-violet-800">
           <p className="font-medium">Finances</p>
           {finance && sum ? (
             <>
-              <p>Facturé : {formatEuros(finance.billedAmount)} · Acompte : {formatEuros(finance.depositAmount)}</p>
+              <p>Facturé TTC : {formatEuros(finance.billedAmount)} · Acompte : {formatEuros(finance.depositAmount)}</p>
+              {p.materialIncluded && finance.materialAmount > 0 && <p>Dont matériel : {formatEuros(finance.materialAmount)} · Base des 2 % : {formatEuros(maintenanceBase(finance.billedAmount, finance.materialAmount, true))}</p>}
               <p>Reçu : {formatEuros(sum.received)} · <strong>Reste à encaisser : {formatEuros(sum.outstanding)}</strong></p>
               {sum.unscheduled > 0 && <p className="text-amber-700 dark:text-amber-400">{formatEuros(sum.unscheduled)} non échéancés</p>}
               <ul className="space-y-1">
@@ -101,7 +113,7 @@ export default function ProjectsPage() {
     if (!role) return;
     const subs = [watchProjects(role, uid, setProjects), watchUsers(setUsers)];
     if (role !== "worker") subs.push(watchClients(setClients));
-    if (role === "admin") subs.push(watchFinances(setFinances));
+    if (isAdminRole(role)) subs.push(watchFinances(setFinances));
     return () => subs.forEach((u) => u());
   }, [role, uid]);
 
@@ -162,7 +174,7 @@ export default function ProjectsPage() {
                 p.archived
                   ? { label: "Désarchiver", icon: <ArchiveRestore size={16} />, onSelect: () => run(() => setProjectArchived(p.id, false)) }
                   : { label: "Archiver", icon: <Archive size={16} />, onSelect: () => run(() => setProjectArchived(p.id, true)) },
-                ...(role === "admin" ? [{
+                ...(isAdminRole(role) ? [{
                   label: "Supprimer", icon: <Trash2 size={16} />, danger: true,
                   onSelect: () => { if (window.confirm(`Supprimer définitivement « ${p.name} » et ses montants ? Irréversible.`)) run(() => deleteProject(p.id)); },
                 }] : []),
@@ -185,10 +197,10 @@ export default function ProjectsPage() {
           <ProjectForm
             initial={editing === "new" ? emptyProject() : editing}
             initialFinance={editing === "new" ? undefined : finances[editing.id]}
-            clients={clients} users={users} isAdmin={role === "admin"}
+            clients={clients} users={users} isAdmin={isAdminRole(role)}
             onCancel={() => setEditing(null)}
             onSubmit={async (d, finance) => {
-              const managerIds = d.memberIds.filter((id) => ["manager", "admin"].includes(users.find((u) => u.uid === id)?.role ?? ""));
+              const managerIds = d.memberIds.filter((id) => ["manager", "admin", "superadmin"].includes(users.find((u) => u.uid === id)?.role ?? ""));
               await saveProject(editing === "new" ? null : editing.id, d, managerIds, finance, uid);
               setEditing(null);
             }}
