@@ -18,6 +18,13 @@ vi.mock("@/lib/roomsDb", () => ({
   watchRooms: (_id: string, cb: (d: unknown) => void) => { cb([]); return () => {}; },
   addRooms: vi.fn(), updateRoom: vi.fn(), setRoomArchived: vi.fn(), deleteRoom: vi.fn(), duplicateRoom: vi.fn(), fetchRooms: vi.fn(),
 }));
+vi.mock("@/lib/tasksDb", () => ({
+  watchProjectTasks: (_id: string, cb: (d: unknown) => void) => { cb([]); return () => {}; },
+  watchComments: (_id: string, cb: (d: unknown) => void) => { cb([]); return () => {}; },
+  watchPhotos: (_id: string, cb: (d: unknown) => void) => { cb([]); return () => {}; },
+  createTasks: vi.fn(), updateTask: vi.fn(), deleteTask: vi.fn(), syncRoomLabel: vi.fn(), setTaskStatus: vi.fn(), setActualMinutes: vi.fn(),
+  addComment: vi.fn(), deleteComment: vi.fn(), addPhoto: vi.fn(), deletePhoto: vi.fn(),
+}));
 vi.mock("@/lib/clientsDb", () => ({ watchClients: (cb: (d: unknown) => void) => { h.cb.clients = cb; return () => {}; } }));
 vi.mock("@/lib/access", () => ({ watchUsers: (cb: (d: unknown) => void) => { h.cb.users = cb; return () => {}; } }));
 vi.mock("@/components/AuthProvider", () => ({

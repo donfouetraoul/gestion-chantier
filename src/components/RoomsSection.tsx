@@ -1,9 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Archive, ArchiveRestore, Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { Accordion } from "@/components/ui/Accordion";
 import { KebabMenu } from "@/components/ui/KebabMenu";
+import { LibraryPicker } from "@/components/LibraryPicker";
+import { TaskForm, draftFromTask, type Assignable } from "@/components/TaskForm";
+import { TaskItem, type Me } from "@/components/TaskItem";
 import type { Project } from "@/lib/projects";
+import { createTasks, deleteTask, syncRoomLabel, updateTask, watchProjectTasks } from "@/lib/tasksDb";
+import { emptyDraft, type Task, type TaskDraft } from "@/lib/tasks";
 import {
   ROOM_STATUS_LABELS, ROOM_STATUS_STYLES, ROOM_TYPES, nextRoomLabels, typeLabel, type Room, type RoomStatus,
 } from "@/lib/rooms";
@@ -20,8 +25,16 @@ function Bar({ value }: { value: number }) {
 }
 
 /** Pièces d'un projet : ajout (plusieurs du même type), statut, avancement. Monté seulement quand la fiche est dépliée. */
-export function RoomsSection({ project, canEdit, uid }: { project: Project; canEdit: boolean; uid: string }) {
+export function RoomsSection({ project, canEdit, uid, me, users = [] }: {
+  project: Project; canEdit: boolean; uid: string; me?: Me; users?: { uid: string; displayName: string }[];
+}) {
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [taskForm, setTaskForm] = useState<{ room: Room; task: Task | null; initial?: TaskDraft } | null>(null);
+  const [library, setLibrary] = useState<Room | null>(null);
+  const who: Me = me ?? { uid, role: canEdit ? "manager" : "worker", displayName: "" };
+  const assignable: Assignable[] = project.memberIds.map((id) => ({ uid: id, displayName: users.find((u) => u.uid === id)?.displayName ?? "Intervenant" }));
+  const nameOf = (id: string) => users.find((u) => u.uid === id)?.displayName ?? "Intervenant";
   const [type, setType] = useState("living");
   const [qty, setQty] = useState(1);
   const [custom, setCustom] = useState("");
@@ -30,6 +43,7 @@ export function RoomsSection({ project, canEdit, uid }: { project: Project; canE
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => watchRooms(project.id, setRooms), [project.id]);
+  useEffect(() => watchProjectTasks(project.id, setTasks), [project.id]);
 
   async function run(action: () => Promise<void>) {
     setError(null);
@@ -85,7 +99,7 @@ export function RoomsSection({ project, canEdit, uid }: { project: Project; canE
           <div className="space-y-2 text-sm">
             <Bar value={r.progress} />
             {renaming?.id === r.id && (
-              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const label = renaming.label.trim(); if (label) run(async () => { await updateRoom(project, rooms, r.id, { label }); setRenaming(null); }); }}>
+              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const label = renaming.label.trim(); if (label) run(async () => { await updateRoom(project, rooms, r.id, { label }); await syncRoomLabel(project.id, r.id, label); setRenaming(null); }); }}>
                 <input aria-label="Nom de la pièce" className={field + " flex-1"} value={renaming.label} onChange={(e) => setRenaming({ id: r.id, label: e.target.value })} />
                 <button type="submit" className="rounded-lg bg-brand-600 px-3 py-2 text-white">Renommer</button>
               </form>
@@ -103,7 +117,22 @@ export function RoomsSection({ project, canEdit, uid }: { project: Project; canE
                 ))}
               </div>
             ) : null}
-            {r.totalCount === 0 && <p className="text-slate-500">Aucune tâche (Phase 6).</p>}
+            <div className="space-y-2">
+              <p className="font-medium">Tâches</p>
+              {tasks.filter((t) => t.roomId === r.id).length === 0 && <p className="text-slate-500">Aucune tâche.</p>}
+              {tasks.filter((t) => t.roomId === r.id).map((t) => (
+                <TaskItem key={t.id} task={t} me={who} nameOf={nameOf}
+                  onEdit={canEdit ? () => setTaskForm({ room: r, task: t }) : undefined}
+                  onDuplicate={canEdit ? () => run(() => createTasks(project.id, r.id, r.label, [{ ...draftFromTask(t), dueDate: "" }], uid)) : undefined}
+                  onDelete={canEdit ? () => run(() => deleteTask(t)) : undefined} />
+              ))}
+              {canEdit && (
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => setTaskForm({ room: r, task: null })} className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-2 text-white"><Plus size={16} aria-hidden /> Tâche</button>
+                  <button onClick={() => setLibrary(r)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 dark:border-slate-700"><BookOpen size={16} aria-hidden /> Bibliothèque</button>
+                </div>
+              )}
+            </div>
             {r.notes && <p className="whitespace-pre-wrap">{r.notes}</p>}
           </div>
         </Accordion>
@@ -127,6 +156,14 @@ export function RoomsSection({ project, canEdit, uid }: { project: Project; canE
             <Plus size={16} aria-hidden /> Ajouter
           </button>
         </div>
+      )}
+      {taskForm && (
+        <TaskForm title={taskForm.task ? "Modifier la tâche" : `Nouvelle tâche — ${taskForm.room.label}`} assignable={assignable}
+          initial={taskForm.task ? draftFromTask(taskForm.task) : emptyDraft()} onClose={() => setTaskForm(null)}
+          onSave={(d) => taskForm.task ? updateTask(taskForm.task, d) : createTasks(project.id, taskForm.room.id, taskForm.room.label, [d], uid)} />
+      )}
+      {library && (
+        <LibraryPicker roomLabel={library.label} onClose={() => setLibrary(null)} onAdd={(d) => createTasks(project.id, library.id, library.label, d, uid)} />
       )}
     </section>
   );

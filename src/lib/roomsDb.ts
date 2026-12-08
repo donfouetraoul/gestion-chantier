@@ -3,6 +3,7 @@ import {
 } from "firebase/firestore";
 import { getFirebase } from "@/lib/firebase/client";
 import { todayIso, type Project } from "@/lib/projects";
+import { deleteTasksCascade, fetchTasks } from "@/lib/taskData";
 import { MANUAL_PROGRESS, nextOrder, roomAuto, syncProject, type Room, type RoomStatus } from "@/lib/rooms";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -73,17 +74,34 @@ export function setRoomArchived(project: Project, rooms: Room[], id: string, arc
   });
 }
 
-export function deleteRoom(project: Project, rooms: Room[], id: string): Promise<void> {
+export async function deleteRoom(project: Project, rooms: Room[], id: string): Promise<void> {
+  const tasks = (await fetchTasks(project.id)).filter((t) => t.roomId === id);
+  await deleteTasksCascade(tasks);
   return commit(project, (batch) => {
     batch.delete(doc(getFirebase().db, "rooms", id));
     return rooms.filter((r) => r.id !== id);
   });
 }
 
-/** Copie une pièce (sans ses tâches) avec un nouveau libellé, à « À faire ». */
-export function duplicateRoom(project: Project, rooms: Room[], id: string, label: string, uid: string): Promise<void> {
+/** Copie une pièce AVEC ses tâches (remises « À faire », sans date, sans temps réel ni photos/commentaires). */
+export async function duplicateRoom(project: Project, rooms: Room[], id: string, label: string, uid: string): Promise<void> {
   const src = rooms.find((r) => r.id === id)!;
-  return addRooms(project, rooms, src.type, [label], uid);
+  const tasks = (await fetchTasks(project.id)).filter((t) => t.roomId === id).sort((a, b) => a.order - b.order);
+  return commit(project, (batch) => {
+    const { db } = getFirebase();
+    const ref = doc(collection(db, "rooms"));
+    const room: Room = { id: ref.id, projectId: project.id, type: src.type, label, status: "todo", progress: 0, doneCount: 0, totalCount: tasks.length, order: nextOrder(rooms), notes: src.notes, archived: false };
+    const { id: _id, ...data } = room;
+    batch.set(ref, { ...data, createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    tasks.forEach((t) => {
+      const { id: _t, status: _s, actualMinutes: _a, blockedReason: _b, dueDate: _d, ...rest } = t;
+      batch.set(doc(collection(db, "tasks")), {
+        ...rest, roomId: ref.id, roomLabel: label, status: "todo", actualMinutes: 0, blockedReason: "", dueDate: "",
+        createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    });
+    return [...rooms, room];
+  });
 }
 
 /** Pièces d'un projet (pour dupliquer ou supprimer un projet). */

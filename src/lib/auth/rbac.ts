@@ -64,17 +64,18 @@ export function can(role: Role | null | undefined, permission: Permission): bool
 export interface NavItem {
   href: string;
   label: string;
-  icon: "dashboard" | "clients" | "projects" | "maintenance" | "finance" | "users" | "settings";
+  icon: "dashboard" | "clients" | "projects" | "tasks" | "maintenance" | "finance" | "users" | "settings";
   roles: readonly Role[];
   /** Phase de livraison ; tant que la phase n'est pas livrée, l'entrée est grisée. */
   phase: number;
 }
 
-export const CURRENT_PHASE = 5;
+export const CURRENT_PHASE = 6;
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/dashboard", label: "Tableau de bord", icon: "dashboard", roles: ["admin", "manager", "worker"], phase: 1 },
   { href: "/projects", label: "Projets", icon: "projects", roles: ["admin", "manager", "worker"], phase: 4 },
+  { href: "/tasks", label: "Mes tâches", icon: "tasks", roles: ["admin", "manager", "worker"], phase: 6 },
   { href: "/clients", label: "Clients", icon: "clients", roles: ["admin", "manager"], phase: 3 },
   { href: "/maintenance", label: "Entretien", icon: "maintenance", roles: ["admin", "manager", "worker"], phase: 9 },
   { href: "/finance", label: "Finances", icon: "finance", roles: ["admin"], phase: 7 },

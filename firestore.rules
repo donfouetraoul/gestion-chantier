@@ -82,6 +82,20 @@ service cloud.firestore {
         && request.resource.data.get('notes', '') is string && request.resource.data.get('notes', '').size() <= 2000
         && validRoomFields();
     }
+    function validTask() {
+      return request.resource.data.keys().hasOnly(['projectId', 'roomId', 'roomLabel', 'name', 'description', 'categoryId', 'priority', 'assigneeIds', 'estimatedMinutes', 'actualMinutes', 'dueDate', 'status', 'blockedReason', 'order', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.projectId is string && request.resource.data.projectId.size() > 0
+        && request.resource.data.roomId is string && request.resource.data.roomId.size() > 0
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 140
+        && request.resource.data.status in ['todo', 'in_progress', 'blocked', 'done']
+        && request.resource.data.priority in ['low', 'normal', 'high', 'urgent']
+        && request.resource.data.assigneeIds is list && request.resource.data.assigneeIds.size() <= 20
+        && request.resource.data.get('estimatedMinutes', 0) is number
+        && request.resource.data.get('estimatedMinutes', 0) >= 0 && request.resource.data.get('estimatedMinutes', 0) <= 60000
+        && request.resource.data.get('dueDate', '') is string && request.resource.data.get('dueDate', '').size() <= 10
+        && request.resource.data.get('description', '') is string && request.resource.data.get('description', '').size() <= 2000;
+    }
     function invitationPath() {
       return /databases/$(database)/documents/invitations/$(request.auth.token.email);
     }
@@ -198,6 +212,11 @@ service cloud.firestore {
         && onlyChanges(['status', 'progress', 'actualEndDate', 'updatedAt'])
         && resource.data.status in ['in_progress', 'done']
         && request.resource.data.status in ['in_progress', 'done'];
+      // Recalcul de l'avancement par un intervenant du projet (tâche terminée), quel que soit le statut du projet.
+      allow update: if isActive() && uid() in resource.data.memberIds
+        && onlyChanges(['progress', 'updatedAt'])
+        && request.resource.data.progress is number
+        && request.resource.data.progress >= 0 && request.resource.data.progress <= 100;
       allow delete: if isAdmin();
     }
 
@@ -226,13 +245,21 @@ service cloud.firestore {
 
     // ---------- Tâches ----------
     match /tasks/{taskId} {
-      allow read: if canSeeProject(resource.data.projectId);
-      allow create, delete: if isStaff();
-      allow update: if isStaff()
+      // Lisible : staff ; personne affectée (requête « mes tâches ») ; membre du projet (requête par projectId).
+      allow read: if isStaff()
+        || (isActive() && uid() in resource.data.assigneeIds)
+        || isMember(resource.data.projectId);
+      allow create: if isStaff() && validTask();
+      allow delete: if isStaff();
+      allow update: if (isStaff() && validTask())
         // L'intervenant met à jour UNIQUEMENT l'avancement de ses propres tâches.
         || (isActive() && uid() in resource.data.assigneeIds
             && onlyChanges(['status', 'blockedReason', 'actualMinutes', 'updatedAt'])
-            && request.resource.data.status in ['todo', 'in_progress', 'blocked', 'done']);
+            && request.resource.data.status in ['todo', 'in_progress', 'blocked', 'done']
+            && request.resource.data.get('actualMinutes', 0) is number
+            && request.resource.data.get('actualMinutes', 0) >= 0 && request.resource.data.get('actualMinutes', 0) <= 60000
+            && request.resource.data.get('blockedReason', '') is string
+            && request.resource.data.get('blockedReason', '').size() <= 500);
 
       match /comments/{commentId} {
         function taskProject() {
@@ -240,19 +267,26 @@ service cloud.firestore {
         }
         allow read: if canSeeProject(taskProject());
         allow create: if canSeeProject(taskProject())
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'createdAt'])
           && request.resource.data.authorId == uid()
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000;
-        allow update, delete: if isAdmin() || (isActive() && resource.data.authorId == uid());
+        allow update: if false;
+        allow delete: if isAdmin() || (isActive() && resource.data.authorId == uid());
       }
 
-      // Métadonnées de photos (le fichier est hébergé hors Firebase, cf. docs/01).
+      // Photos compressées côté téléphone (~200 Ko) et stockées dans Firestore (pas de Cloud Storage gratuit).
       match /photos/{photoId} {
         function taskProjectP() {
           return get(/databases/$(database)/documents/tasks/$(taskId)).data.projectId;
         }
         allow read: if canSeeProject(taskProjectP());
-        allow create: if canSeeProject(taskProjectP()) && request.resource.data.uploadedBy == uid();
+        allow create: if canSeeProject(taskProjectP())
+          && request.resource.data.keys().hasOnly(['data', 'width', 'height', 'uploadedBy', 'uploadedByName', 'createdAt'])
+          && request.resource.data.uploadedBy == uid()
+          && request.resource.data.data is string
+          && request.resource.data.data.size() <= 400000
+          && request.resource.data.data.matches('data:image/jpeg;base64,.*');
         allow delete: if isStaff() || (isActive() && resource.data.uploadedBy == uid());
         allow update: if false;
       }

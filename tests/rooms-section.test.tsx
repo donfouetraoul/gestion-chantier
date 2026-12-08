@@ -1,10 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const db = vi.hoisted(() => ({
   push: null as null | ((r: unknown[]) => void),
   addRooms: vi.fn(async () => {}), updateRoom: vi.fn(async () => {}), setRoomArchived: vi.fn(async () => {}),
   deleteRoom: vi.fn(async () => {}), duplicateRoom: vi.fn(async () => {}),
+  tasksPush: null as null | ((t: unknown[]) => void),
+  createTasks: vi.fn(async () => {}), setTaskStatus: vi.fn(async () => {}), deleteTask: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/tasksDb", () => ({
+  watchProjectTasks: (_id: string, cb: (t: unknown[]) => void) => { db.tasksPush = cb; return () => {}; },
+  createTasks: db.createTasks, setTaskStatus: db.setTaskStatus, deleteTask: db.deleteTask,
+  updateTask: vi.fn(async () => {}), syncRoomLabel: vi.fn(async () => {}), setActualMinutes: vi.fn(async () => {}),
+  watchComments: (_id: string, cb: (c: unknown[]) => void) => { cb([]); return () => {}; },
+  watchPhotos: (_id: string, cb: (c: unknown[]) => void) => { cb([]); return () => {}; },
+  addComment: vi.fn(), deleteComment: vi.fn(), addPhoto: vi.fn(), deletePhoto: vi.fn(),
 }));
 vi.mock("@/lib/roomsDb", () => ({
   watchRooms: (_id: string, cb: (r: unknown[]) => void) => { db.push = cb; return () => {}; },
@@ -110,5 +120,44 @@ describe("RoomsSection (intégration)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Salon/ }));
     expect(screen.queryByRole("button", { name: "Terminée" })).toBeNull();
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("tâches : affichage, ajout depuis la bibliothèque, statut", async () => {
+    render(<RoomsSection project={project} canEdit uid="u1" me={{ uid: "u1", role: "manager", displayName: "Chef" }} />);
+    show([room("1", "Salon")]);
+    act(() => db.tasksPush!([{ id: "t1", projectId: "p1", roomId: "1", roomLabel: "Salon", name: "Peindre", description: "", categoryId: "painting", priority: "normal", assigneeIds: [], estimatedMinutes: 90, actualMinutes: 0, dueDate: "", status: "todo", blockedReason: "", order: 1 }]));
+    fireEvent.click(screen.getByRole("button", { name: /^Salon/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Peindre/ }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Statut de la tâche" })).getByRole("button", { name: "En cours" }));
+    await waitFor(() => expect(db.setTaskStatus).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), "in_progress"));
+
+    fireEvent.click(screen.getByRole("button", { name: /Bibliothèque/ }));
+    fireEvent.click(screen.getByLabelText(/Pose des luminaires/));
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter à la pièce" }));
+    await waitFor(() => expect(db.createTasks).toHaveBeenCalledWith("p1", "1", "Salon", [expect.objectContaining({ categoryId: "electricity" })], "u1"));
+  });
+
+  it("« Bloquée » exige un motif", async () => {
+    render(<RoomsSection project={project} canEdit uid="u1" me={{ uid: "u1", role: "manager", displayName: "Chef" }} />);
+    show([room("1", "Salon")]);
+    act(() => db.tasksPush!([{ id: "t1", projectId: "p1", roomId: "1", roomLabel: "Salon", name: "Peindre", description: "", categoryId: "", priority: "normal", assigneeIds: [], estimatedMinutes: 0, actualMinutes: 0, dueDate: "", status: "todo", blockedReason: "", order: 1 }]));
+    fireEvent.click(screen.getByRole("button", { name: /^Salon/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Peindre/ }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Statut de la tâche" })).getByRole("button", { name: "Bloquée" }));
+    fireEvent.click(screen.getByRole("button", { name: "Valider" }));
+    expect(await screen.findByText("Indiquez le motif du blocage.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Motif du blocage"), { target: { value: "Attente matériel" } });
+    fireEvent.click(screen.getByRole("button", { name: "Valider" }));
+    await waitFor(() => expect(db.setTaskStatus).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), "blocked", "Attente matériel"));
+  });
+
+  it("un intervenant non affecté ne voit pas les boutons de statut", async () => {
+    render(<RoomsSection project={project} canEdit={false} uid="w1" me={{ uid: "w1", role: "worker", displayName: "Ouvrier" }} />);
+    show([room("1", "Salon")]);
+    act(() => db.tasksPush!([{ id: "t1", projectId: "p1", roomId: "1", roomLabel: "Salon", name: "Peindre", description: "", categoryId: "", priority: "normal", assigneeIds: ["autre"], estimatedMinutes: 0, actualMinutes: 0, dueDate: "", status: "todo", blockedReason: "", order: 1 }]));
+    fireEvent.click(screen.getByRole("button", { name: /^Salon/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Peindre/ }));
+    expect(screen.queryByRole("group", { name: "Statut de la tâche" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Bibliothèque/ })).toBeNull();
   });
 });

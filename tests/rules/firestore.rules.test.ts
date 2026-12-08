@@ -347,3 +347,52 @@ describe("Entretien", () => {
     await assertFails(getDoc(doc(as("w1"), "contractFinance/m1")));
   });
 });
+
+describe("Phase 6 : tâches, commentaires, photos", () => {
+  const task = { projectId: "p1", roomId: "r1", roomLabel: "Salon", name: "Peindre", description: "", categoryId: "painting", priority: "normal", assigneeIds: ["w1"], estimatedMinutes: 90, actualMinutes: 0, dueDate: "2026-12-10", status: "todo", blockedReason: "", order: 1, createdBy: "mgr1" };
+  it("le chef crée une tâche valide ; l'intervenant non ; champs invalides refusés", async () => {
+    await assertSucceeds(setDoc(doc(as("mgr1"), "tasks/n1"), task));
+    await assertFails(setDoc(doc(as("w1"), "tasks/n2"), task));
+    await assertFails(setDoc(doc(as("mgr1"), "tasks/n3"), { ...task, name: "" }));
+    await assertFails(setDoc(doc(as("mgr1"), "tasks/n3"), { ...task, status: "paused" }));
+    await assertFails(setDoc(doc(as("mgr1"), "tasks/n3"), { ...task, priority: "max" }));
+    await assertFails(setDoc(doc(as("mgr1"), "tasks/n3"), { ...task, extra: 1 }));
+  });
+  it("l'intervenant affecté change statut et temps réel, rien d'autre ; pas les tâches des autres", async () => {
+    await assertSucceeds(updateDoc(doc(as("w1"), "tasks/t1"), { status: "done" }));
+    await assertSucceeds(updateDoc(doc(as("w1"), "tasks/t1"), { status: "blocked", blockedReason: "Matériel", actualMinutes: 60 }));
+    await assertFails(updateDoc(doc(as("w1"), "tasks/t1"), { name: "Piraté" }));
+    await assertFails(updateDoc(doc(as("w1"), "tasks/t1"), { assigneeIds: ["w1", "w2"] }));
+    await assertFails(updateDoc(doc(as("w1"), "tasks/t1"), { status: "terminé" }));
+    await assertFails(updateDoc(doc(as("w1"), "tasks/t2"), { status: "done" }));
+  });
+  it("« mes tâches » : requête array-contains autorisée ; requête large refusée", async () => {
+    await assertSucceeds(getDocs(query(collection(as("w1"), "tasks"), where("assigneeIds", "array-contains", "w1"))));
+    await assertSucceeds(getDocs(query(collection(as("w1"), "tasks"), where("projectId", "==", "p1"))));
+    await assertFails(getDocs(query(collection(as("w1"), "tasks"), where("projectId", "==", "p2"))));
+    await assertFails(getDocs(collection(as("w1"), "tasks")));
+  });
+  it("commentaires : membres seulement, auteur = soi, pas de modification", async () => {
+    const c = { authorId: "w1", authorName: "Ouvrier1", text: "Fait", createdAt: new Date() };
+    await assertSucceeds(setDoc(doc(as("w1"), "tasks/t1/comments/c1"), c));
+    await assertFails(setDoc(doc(as("w1"), "tasks/t1/comments/c2"), { ...c, authorId: "w2" }));
+    await assertFails(setDoc(doc(as("w1"), "tasks/t1/comments/c3"), { ...c, text: "" }));
+    await assertFails(setDoc(doc(as("w2"), "tasks/t1/comments/c4"), { ...c, authorId: "w2" })); // w2 hors projet p1
+    await assertFails(updateDoc(doc(as("w1"), "tasks/t1/comments/c1"), { text: "Modifié" }));
+    await assertSucceeds(deleteDoc(doc(as("w1"), "tasks/t1/comments/c1")));
+  });
+  it("photos : JPEG ≤ 400 000 caractères, uploadedBy = soi", async () => {
+    const p = { data: "data:image/jpeg;base64,AAAA", width: 10, height: 10, uploadedBy: "w1", uploadedByName: "Ouvrier1", createdAt: new Date() };
+    await assertSucceeds(setDoc(doc(as("w1"), "tasks/t1/photos/p1"), p));
+    await assertFails(setDoc(doc(as("w1"), "tasks/t1/photos/p2"), { ...p, data: "data:image/png;base64,AAAA" }));
+    await assertFails(setDoc(doc(as("w1"), "tasks/t1/photos/p3"), { ...p, data: "data:image/jpeg;base64," + "A".repeat(400000) }));
+    await assertFails(setDoc(doc(as("w1"), "tasks/t1/photos/p4"), { ...p, uploadedBy: "w2" }));
+    await assertFails(setDoc(doc(as("w2"), "tasks/t1/photos/p5"), { ...p, uploadedBy: "w2" }));
+  });
+  it("avancement du projet seul par un membre ; pas le nom", async () => {
+    await assertSucceeds(updateDoc(doc(as("w1"), "projects/p1"), { progress: 40 }));
+    await assertFails(updateDoc(doc(as("w1"), "projects/p1"), { progress: 140 }));
+    await assertFails(updateDoc(doc(as("w1"), "projects/p1"), { name: "Piraté", progress: 40 }));
+    await assertFails(updateDoc(doc(as("w2"), "projects/p1"), { progress: 40 }));
+  });
+});

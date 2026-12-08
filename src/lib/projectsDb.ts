@@ -8,6 +8,7 @@ import {
 } from "@/lib/projects";
 import type { Role } from "@/types/user";
 import { fetchRooms } from "@/lib/roomsDb";
+import { deleteTasksCascade, fetchTasks } from "@/lib/taskData";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -71,6 +72,7 @@ export async function setProjectArchived(id: string, archived: boolean): Promise
 export async function duplicateProject(p: Project, uid: string): Promise<void> {
   const { db } = getFirebase();
   const rooms = (await fetchRooms(p.id)).filter((r) => !r.archived);
+  const allTasks = await fetchTasks(p.id);
   const { id: _id, archived: _a, progress: _p, managerIds, ...data } = p;
   const ref = doc(collection(db, "projects"));
   const batch = writeBatch(db);
@@ -79,18 +81,28 @@ export async function duplicateProject(p: Project, uid: string): Promise<void> {
     managerIds, progress: 0, archived: false, createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   });
   for (const r of rooms) {
-    batch.set(doc(collection(db, "rooms")), {
-      projectId: ref.id, type: r.type, label: r.label, status: "todo", progress: 0, doneCount: 0, totalCount: 0,
+    const tasks = allTasks.filter((t) => t.roomId === r.id);
+    const roomRef = doc(collection(db, "rooms"));
+    batch.set(roomRef, {
+      projectId: ref.id, type: r.type, label: r.label, status: "todo", progress: 0, doneCount: 0, totalCount: tasks.length,
       order: r.order, notes: r.notes, archived: false, createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    tasks.forEach((t) => {
+      const { id: _t, status: _s, actualMinutes: _a, blockedReason: _b, dueDate: _d, assigneeIds: _as, ...rest } = t;
+      batch.set(doc(collection(db, "tasks")), {
+        ...rest, projectId: ref.id, roomId: roomRef.id, assigneeIds: [], status: "todo", actualMinutes: 0, blockedReason: "", dueDate: "",
+        createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
     });
   }
   await batch.commit();
 }
 
-/** Supprime le projet, ses montants ET ses pièces (les tâches seront ajoutées en Phase 6). */
+/** Supprime le projet, ses montants, ses pièces ET leurs tâches (avec commentaires et photos). */
 export async function deleteProject(id: string): Promise<void> {
   const { db } = getFirebase();
   const rooms = await fetchRooms(id);
+  await deleteTasksCascade(await fetchTasks(id));
   const batch = writeBatch(db);
   rooms.forEach((r) => batch.delete(doc(db, "rooms", r.id)));
   batch.delete(doc(db, "projects", id));

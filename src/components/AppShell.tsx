@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { BarChart3, Building2, Euro, HardHat, LogOut, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
+import { BarChart3, Building2, Euro, HardHat, ListChecks, LogOut, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { ThemeToggle } from "./ThemeToggle";
 import { CURRENT_PHASE, ROLE_LABELS, navForRole, type NavItem } from "@/lib/auth/rbac";
@@ -12,6 +12,7 @@ const ICONS: Record<NavItem["icon"], LucideIcon> = {
   dashboard: BarChart3,
   clients: Building2,
   projects: HardHat,
+  tasks: ListChecks,
   maintenance: Wrench,
   finance: Euro,
   users: Users,

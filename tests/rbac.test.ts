@@ -30,7 +30,7 @@ describe("navigation et routes", () => {
     const hrefs = (r: "manager" | "worker") => navForRole(r).map((i) => i.href);
     expect(hrefs("manager")).not.toContain("/finance");
     expect(hrefs("manager")).not.toContain("/users");
-    expect(hrefs("worker")).toEqual(["/dashboard", "/projects", "/maintenance"]);
+    expect(hrefs("worker")).toEqual(["/dashboard", "/projects", "/tasks", "/maintenance"]);
   });
   it("refuse l'accès direct par URL aux routes interdites", () => {
     expect(canAccessPath("worker", "/finance/")).toBe(false);
