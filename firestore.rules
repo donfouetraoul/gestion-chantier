@@ -40,6 +40,15 @@ service cloud.firestore {
         && (!('phone' in request.resource.data)
             || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30));
     }
+    function validClient() {
+      return request.resource.data.keys().hasOnly(['name', 'kind', 'contactName', 'phone', 'email', 'street', 'zip', 'city', 'notes', 'archived', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.kind in ['individual', 'company']
+        && request.resource.data.archived is bool
+        && (!('notes' in request.resource.data)
+            || (request.resource.data.notes is string && request.resource.data.notes.size() <= 2000));
+    }
     function invitationPath() {
       return /databases/$(database)/documents/invitations/$(request.auth.token.email);
     }
@@ -131,7 +140,8 @@ service cloud.firestore {
 
     // ---------- Clients ----------
     match /clients/{clientId} {
-      allow read, create, update: if isStaff();
+      allow read: if isStaff();
+      allow create, update: if isStaff() && validClient();
       allow delete: if isAdmin();
     }
 

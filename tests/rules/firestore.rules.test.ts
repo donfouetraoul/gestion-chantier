@@ -179,6 +179,29 @@ describe("Phase 2 : invitations, profil, taux horaire", () => {
   });
 });
 
+describe("Phase 3 : clients", () => {
+  const ok = { name: "Dupont", kind: "individual", phone: "0600000000", archived: false };
+  it("chef et admin créent/modifient un client valide ; l'intervenant non", async () => {
+    await assertSucceeds(setDoc(doc(as("mgr1"), "clients/c2"), ok));
+    await assertSucceeds(setDoc(doc(as("admin1"), "clients/c3"), ok));
+    await assertFails(setDoc(doc(as("w1"), "clients/c4"), ok));
+    await assertSucceeds(updateDoc(doc(as("mgr1"), "clients/c1"), { archived: true }));
+  });
+  it("refuse nom vide, type inconnu, champ inconnu, notes trop longues", async () => {
+    await assertFails(setDoc(doc(as("mgr1"), "clients/x"), { ...ok, name: "" }));
+    await assertFails(setDoc(doc(as("mgr1"), "clients/x"), { ...ok, kind: "alien" }));
+    await assertFails(setDoc(doc(as("mgr1"), "clients/x"), { ...ok, vip: true }));
+    await assertFails(setDoc(doc(as("mgr1"), "clients/x"), { ...ok, notes: "a".repeat(2001) }));
+  });
+  it("suppression définitive : admin seulement (le chef archive)", async () => {
+    await assertFails(deleteDoc(doc(as("mgr1"), "clients/c1")));
+    await assertSucceeds(deleteDoc(doc(as("admin1"), "clients/c1")));
+  });
+  it("le chef lit les projets d'un client (historique)", async () => {
+    await assertSucceeds(getDocs(collection(as("mgr1"), "projects")));
+  });
+});
+
 describe("Isolation financière", () => {
   it("seul l'admin lit taux horaires, finance projet, paramètres, transactions", async () => {
     for (const path of ["userRates/w1", "projectFinance/p1", "settings/app", "transactions/x", "maintenanceLedger/x", "contractFinance/x"]) {
