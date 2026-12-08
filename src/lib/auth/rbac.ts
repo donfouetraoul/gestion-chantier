@@ -70,7 +70,7 @@ export interface NavItem {
   phase: number;
 }
 
-export const CURRENT_PHASE = 1;
+export const CURRENT_PHASE = 2;
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/dashboard", label: "Tableau de bord", icon: "dashboard", roles: ["admin", "manager", "worker"], phase: 1 },

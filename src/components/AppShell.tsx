@@ -60,10 +60,10 @@ export function AppShell({ profile, children }: { profile: UserProfile; children
 
       <div className="flex min-h-dvh flex-col pb-20 md:pb-0">
         <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-          <div className="min-w-0">
+          <Link href="/profile" aria-label="Mon profil" className="min-w-0">
             <p className="truncate text-sm font-medium">{profile.displayName}</p>
             <p className="text-xs text-slate-500 dark:text-slate-400">{ROLE_LABELS[profile.role]}</p>
-          </div>
+          </Link>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <button
@@ -82,7 +82,8 @@ export function AppShell({ profile, children }: { profile: UserProfile; children
         aria-label="Navigation mobile"
         className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-slate-200 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-slate-800 dark:bg-slate-900/95"
       >
-        {items.slice(0, 5).map((i) => link(i, true))}
+        {/* Mobile : seulement les modules déjà livrés (sinon « Accès » serait hors de la barre). */}
+        {items.filter((i) => i.phase <= CURRENT_PHASE).slice(0, 5).map((i) => link(i, true))}
       </nav>
     </div>
   );

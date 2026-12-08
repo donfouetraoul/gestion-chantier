@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import { Hourglass, LogOut } from "lucide-react";
-import { claimOwnerIfEligible, ensureAccessRequest } from "@/lib/access";
+import { acceptInvitationIfAny, claimOwnerIfEligible, ensureAccessRequest } from "@/lib/access";
 
 type Step = "checking" | "requested" | "error";
 
@@ -14,7 +14,8 @@ export function NoAccess({ user, onSignOut }: { user: User; onSignOut: () => voi
     let cancelled = false;
     (async () => {
       try {
-        if (await claimOwnerIfEligible(user)) return; // le profil admin vient d'être créé : l'app bascule seule
+        if (await claimOwnerIfEligible(user)) return; // propriétaire : profil admin créé, l'app bascule seule
+        if (await acceptInvitationIfAny(user)) return; // personne invitée : accès immédiat
         await ensureAccessRequest(user);
         if (!cancelled) setStep("requested");
       } catch {

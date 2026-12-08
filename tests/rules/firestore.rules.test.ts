@@ -126,6 +126,59 @@ describe("Connexion Google : propriétaire et demandes d'accès", () => {
   });
 });
 
+describe("Phase 2 : invitations, profil, taux horaire", () => {
+  const google = (uid: string, email: string) =>
+    env.authenticatedContext(uid, { email, email_verified: true }).firestore();
+  const seedInvite = async (email: string, role: string) =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `invitations/${email}`), { email, role, invitedBy: "admin1" });
+    });
+
+  it("l'admin invite une adresse ; un chef ou intervenant non", async () => {
+    const inv = { email: "nouveau@gmail.com", role: "worker", invitedBy: "admin1" };
+    await assertSucceeds(setDoc(doc(as("admin1"), "invitations/nouveau@gmail.com"), inv));
+    await assertFails(setDoc(doc(as("mgr1"), "invitations/nouveau@gmail.com"), inv));
+    await assertFails(setDoc(doc(as("admin1"), "invitations/autre@gmail.com"), inv)); // id ≠ e-mail
+    await assertFails(setDoc(doc(as("admin1"), "invitations/nouveau@gmail.com"), { ...inv, role: "root" }));
+  });
+  it("la personne invitée crée son profil avec LE rôle de l'invitation, pas un autre", async () => {
+    await seedInvite("inv@gmail.com", "manager");
+    const db = google("inv1", "inv@gmail.com");
+    await assertSucceeds(setDoc(doc(db, "users/inv1"), { email: "inv@gmail.com", displayName: "Inv", role: "manager", active: true }));
+  });
+  it("invité : élévation de rôle impossible", async () => {
+    await seedInvite("inv@gmail.com", "worker");
+    await assertFails(setDoc(doc(google("inv1", "inv@gmail.com"), "users/inv1"), { email: "inv@gmail.com", displayName: "Inv", role: "admin", active: true }));
+  });
+  it("sans invitation, ou avec l'invitation d'un autre : refusé", async () => {
+    await seedInvite("inv@gmail.com", "worker");
+    await assertFails(setDoc(doc(google("x", "inconnu@gmail.com"), "users/x"), { email: "inconnu@gmail.com", displayName: "X", role: "worker", active: true }));
+    await assertFails(setDoc(doc(google("x", "inconnu@gmail.com"), "users/x"), { email: "inv@gmail.com", displayName: "X", role: "worker", active: true }));
+  });
+  it("l'invité peut lire et supprimer SA propre invitation seulement", async () => {
+    await seedInvite("inv@gmail.com", "worker");
+    await assertSucceeds(getDoc(doc(google("inv1", "inv@gmail.com"), "invitations/inv@gmail.com")));
+    await assertFails(getDoc(doc(google("x", "autre@gmail.com"), "invitations/inv@gmail.com")));
+    await assertSucceeds(deleteDoc(doc(google("inv1", "inv@gmail.com"), "invitations/inv@gmail.com")));
+  });
+  it("profil : champs validés (nom non vide, téléphone ≤ 30), rôle intouchable", async () => {
+    await assertSucceeds(updateDoc(doc(as("w1"), "users/w1"), { displayName: "Nom", phone: "06 12 34 56 78" }));
+    await assertFails(updateDoc(doc(as("w1"), "users/w1"), { displayName: "" }));
+    await assertFails(updateDoc(doc(as("w1"), "users/w1"), { phone: "0".repeat(31) }));
+  });
+  it("l'admin modifie nom/téléphone/rôle d'un autre, mais pas d'autres champs", async () => {
+    await assertSucceeds(updateDoc(doc(as("admin1"), "users/w1"), { displayName: "Renommé", phone: "0600", role: "manager" }));
+    await assertFails(updateDoc(doc(as("admin1"), "users/w1"), { email: "autre@x.fr" }));
+  });
+  it("taux horaire : admin seul, nombre entre 0 et 100000", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "userRates/w2"), { hourlyRate: 3500 }));
+    await assertFails(setDoc(doc(as("admin1"), "userRates/w2"), { hourlyRate: -1 }));
+    await assertFails(setDoc(doc(as("admin1"), "userRates/w2"), { hourlyRate: "30" }));
+    await assertFails(setDoc(doc(as("mgr1"), "userRates/w2"), { hourlyRate: 3500 }));
+    await assertFails(getDoc(doc(as("w1"), "userRates/w1")));
+  });
+});
+
 describe("Isolation financière", () => {
   it("seul l'admin lit taux horaires, finance projet, paramètres, transactions", async () => {
     for (const path of ["userRates/w1", "projectFinance/p1", "settings/app", "transactions/x", "maintenanceLedger/x", "contractFinance/x"]) {

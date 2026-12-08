@@ -7,7 +7,7 @@ let pathname = "/dashboard/";
 let state: AuthState = { status: "loading" };
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }), usePathname: () => pathname }));
-vi.mock("@/lib/access", () => ({ claimOwnerIfEligible: vi.fn(async () => false), ensureAccessRequest: vi.fn(async () => {}) }));
+vi.mock("@/lib/access", () => ({ claimOwnerIfEligible: vi.fn(async () => false), acceptInvitationIfAny: vi.fn(async () => false), ensureAccessRequest: vi.fn(async () => {}) }));
 vi.mock("@/components/AuthProvider", () => ({ useAuth: () => ({ state, signOut: vi.fn() }) }));
 
 import { RequireAuth } from "@/components/RequireAuth";

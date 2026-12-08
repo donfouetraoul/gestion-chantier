@@ -5,7 +5,7 @@ import {
 } from "firebase/firestore";
 import { getFirebase } from "@/lib/firebase/client";
 import { parseUserProfile } from "@/lib/auth/profile";
-import type { Role, UserProfile } from "@/types/user";
+import { ROLES, type Role, type UserProfile } from "@/types/user";
 
 export interface AccessRequest {
   uid: string;
@@ -81,4 +81,78 @@ export async function rejectRequest(uid: string): Promise<void> {
 
 export async function updateUserAccess(uid: string, changes: { role?: Role; active?: boolean }): Promise<void> {
   await updateDoc(doc(getFirebase().db, "users", uid), { ...changes, updatedAt: serverTimestamp() });
+}
+
+// ---------------------------------------------------------------- Phase 2
+
+export interface Invitation {
+  email: string;
+  role: Role;
+}
+
+/** Première connexion d'une personne invitée : accès immédiat avec le rôle prévu (sinon false). */
+export async function acceptInvitationIfAny(user: User): Promise<boolean> {
+  const { db } = getFirebase();
+  const { email, displayName } = buildAccessRequest(user);
+  if (!email) return false;
+  const inviteRef = doc(db, "invitations", email);
+  try {
+    const snap = await getDoc(inviteRef);
+    const role = snap.get("role");
+    if (!snap.exists() || !ROLES.includes(role)) return false;
+    const batch = writeBatch(db);
+    batch.set(doc(db, "users", user.uid), {
+      email, displayName, role, active: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    batch.delete(inviteRef);
+    batch.delete(doc(db, "accessRequests", user.uid));
+    await batch.commit();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function createInvitation(email: string, role: Role, invitedBy: string): Promise<void> {
+  const clean = email.trim().toLowerCase();
+  await setDoc(doc(getFirebase().db, "invitations", clean), {
+    email: clean, role, invitedBy, createdAt: serverTimestamp(),
+  });
+}
+
+export async function deleteInvitation(email: string): Promise<void> {
+  await deleteDoc(doc(getFirebase().db, "invitations", email));
+}
+
+export function watchInvitations(cb: (i: Invitation[]) => void): Unsubscribe {
+  return onSnapshot(query(collection(getFirebase().db, "invitations")), (snap) =>
+    cb(snap.docs.map((d) => ({ email: d.id, role: d.get("role") as Role }))),
+  );
+}
+
+/** Nom et téléphone : l'admin pour tous, chacun pour soi-même (mêmes champs que les règles autorisent). */
+export async function updateUserDetails(uid: string, d: { displayName: string; phone: string }): Promise<void> {
+  await updateDoc(doc(getFirebase().db, "users", uid), {
+    displayName: d.displayName.trim(),
+    phone: d.phone.trim(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Taux horaire en centimes (collection réservée à l'admin). null = supprimer le taux. */
+export async function setHourlyRate(uid: string, cents: number | null): Promise<void> {
+  const ref = doc(getFirebase().db, "userRates", uid);
+  if (cents === null) await deleteDoc(ref);
+  else await setDoc(ref, { hourlyRate: cents, updatedAt: serverTimestamp() });
+}
+
+export function watchRates(cb: (rates: Record<string, number>) => void): Unsubscribe {
+  return onSnapshot(query(collection(getFirebase().db, "userRates")), (snap) => {
+    const out: Record<string, number> = {};
+    snap.docs.forEach((d) => {
+      const v = d.get("hourlyRate");
+      if (typeof v === "number") out[d.id] = v;
+    });
+    cb(out);
+  });
 }

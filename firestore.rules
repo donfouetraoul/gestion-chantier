@@ -34,11 +34,20 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
     function validRole(r) { return r in ['admin', 'manager', 'worker']; }
+    function validContact() {
+      return request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 80
+        && (!('phone' in request.resource.data)
+            || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30));
+    }
+    function invitationPath() {
+      return /databases/$(database)/documents/invitations/$(request.auth.token.email);
+    }
 
     // >>> À MODIFIER : votre adresse Google (en minuscules). Seul ce compte Google peut
     // >>> devenir administrateur par lui-même lors de sa toute première connexion.
     function isOwnerEmail() {
-      return request.auth.token.email == 'REMPLACER-PAR-VOTRE-EMAIL@gmail.com'
+      return request.auth.token.email == 'donfouetplatini@gmail.com'
         && request.auth.token.email_verified == true;
     }
 
@@ -48,8 +57,14 @@ service cloud.firestore {
       allow get: if signedIn() && (uid() == userId || isActive());
       allow list: if isActive();
 
-      allow create: if (isAdmin() || (signedIn() && uid() == userId && isOwnerEmail()
-                                       && request.resource.data.role == 'admin'))
+      allow create: if (isAdmin()
+            || (signedIn() && uid() == userId && isOwnerEmail() && request.resource.data.role == 'admin')
+            // Personne invitée par l'admin : accès immédiat avec le rôle prévu dans l'invitation.
+            || (signedIn() && uid() == userId && request.auth.token.email_verified == true
+                && exists(invitationPath())
+                && request.resource.data.role == get(invitationPath()).data.role
+                && request.resource.data.email == request.auth.token.email
+                && request.resource.data.active == true))
         && request.resource.data.keys().hasOnly(['email', 'displayName', 'role', 'active', 'phone', 'createdAt', 'updatedAt'])
         && request.resource.data.keys().hasAll(['email', 'displayName', 'role', 'active'])
         && request.resource.data.email is string
@@ -60,11 +75,13 @@ service cloud.firestore {
       allow update: if
         // L'admin gère les autres comptes, mais ne peut pas se rétrograder/désactiver lui-même.
         (isAdmin()
+          && onlyChanges(['role', 'active', 'displayName', 'phone', 'updatedAt'])
+          && validContact()
           && validRole(request.resource.data.role)
           && request.resource.data.active is bool
           && (userId != uid() || (request.resource.data.role == 'admin' && request.resource.data.active == true)))
         // Chacun peut modifier uniquement son nom/téléphone (jamais rôle, actif, e-mail).
-        || (isActive() && uid() == userId && onlyChanges(['displayName', 'phone', 'updatedAt']));
+        || (isActive() && uid() == userId && onlyChanges(['displayName', 'phone', 'updatedAt']) && validContact());
 
       allow delete: if false; // on désactive, on ne supprime pas (historique des affectations)
     }
@@ -78,12 +95,28 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.displayName is string;
       allow update: if false;
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || (signedIn() && uid() == requestId);
+    }
+
+    // ---------- Invitations (l'admin autorise une adresse Google à l'avance) ----------
+    match /invitations/{inviteId} {
+      allow get: if isAdmin()
+        || (signedIn() && request.auth.token.email_verified == true && inviteId == request.auth.token.email);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['email', 'role', 'invitedBy', 'createdAt'])
+        && request.resource.data.email == inviteId
+        && validRole(request.resource.data.role);
+      allow delete: if isAdmin()
+        || (signedIn() && request.auth.token.email_verified == true && inviteId == request.auth.token.email);
     }
 
     // ---------- Taux horaires (FINANCIER) ----------
     match /userRates/{userId} {
-      allow read, write: if isAdmin();
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.hourlyRate is number
+        && request.resource.data.hourlyRate >= 0 && request.resource.data.hourlyRate <= 100000;
     }
 
     // ---------- Paramètres (pourcentage Maintenance Application, etc.) ----------
