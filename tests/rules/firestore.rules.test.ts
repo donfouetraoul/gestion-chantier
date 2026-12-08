@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, getDocs, collection, deleteDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, getDocs, collection, deleteDoc, query, where } from "firebase/firestore";
 import { readFileSync } from "node:fs";
 
 let env: RulesTestEnvironment;
@@ -202,6 +202,35 @@ describe("Phase 3 : clients", () => {
   });
 });
 
+describe("Phase 4 : projets", () => {
+  const proj = { name: "Rénovation", clientId: "c1", status: "draft", materialIncluded: true, archived: false, memberIds: ["w1"] };
+  it("le chef crée et modifie un projet valide", async () => {
+    await assertSucceeds(setDoc(doc(as("mgr1"), "projects/n1"), proj));
+    await assertSucceeds(updateDoc(doc(as("mgr1"), "projects/n1"), { status: "planned" }));
+  });
+  it("refuse statut inconnu, client manquant, champ inconnu", async () => {
+    await assertFails(setDoc(doc(as("mgr1"), "projects/n2"), { ...proj, status: "fini" }));
+    await assertFails(setDoc(doc(as("mgr1"), "projects/n2"), { ...proj, clientId: "" }));
+    await assertFails(setDoc(doc(as("mgr1"), "projects/n2"), { ...proj, secret: 1 }));
+  });
+  it("« Facturé » : admin seulement, en entrée comme en sortie", async () => {
+    await assertFails(setDoc(doc(as("mgr1"), "projects/n3"), { ...proj, status: "invoiced" }));
+    await assertSucceeds(setDoc(doc(as("admin1"), "projects/n3"), { ...proj, status: "invoiced" }));
+    await assertFails(updateDoc(doc(as("mgr1"), "projects/n3"), { status: "done" }));
+    await assertSucceeds(updateDoc(doc(as("admin1"), "projects/n3"), { status: "done" }));
+  });
+  it("l'intervenant liste ses projets uniquement avec array-contains ; la liste complète est refusée", async () => {
+    await assertSucceeds(getDocs(query(collection(as("w1"), "projects"), where("memberIds", "array-contains", "w1"))));
+    await assertFails(getDocs(collection(as("w1"), "projects")));
+  });
+  it("finance projet : acompte ≤ facturé, montants ≥ 0", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "projectFinance/p1"), { billedAmount: 100000, depositAmount: 30000, installments: [] }));
+    await assertFails(setDoc(doc(as("admin1"), "projectFinance/p1"), { billedAmount: 100, depositAmount: 300, installments: [] }));
+    await assertFails(setDoc(doc(as("admin1"), "projectFinance/p1"), { billedAmount: -1, depositAmount: 0, installments: [] }));
+    await assertFails(setDoc(doc(as("mgr1"), "projectFinance/p1"), { billedAmount: 1, depositAmount: 0, installments: [] }));
+  });
+});
+
 describe("Isolation financière", () => {
   it("seul l'admin lit taux horaires, finance projet, paramètres, transactions", async () => {
     for (const path of ["userRates/w1", "projectFinance/p1", "settings/app", "transactions/x", "maintenanceLedger/x", "contractFinance/x"]) {
@@ -231,8 +260,8 @@ describe("Clients et projets", () => {
     await assertFails(getDoc(doc(as("w1"), "projects/p2")));
   });
   it("le chef crée un projet ; l'intervenant non", async () => {
-    await assertSucceeds(setDoc(doc(as("mgr1"), "projects/p3"), { name: "N", status: "draft", memberIds: [] }));
-    await assertFails(setDoc(doc(as("w1"), "projects/p4"), { name: "N", status: "draft", memberIds: ["w1"] }));
+    await assertSucceeds(setDoc(doc(as("mgr1"), "projects/p3"), { name: "N", clientId: "c1", status: "draft", materialIncluded: true, archived: false, memberIds: [] }));
+    await assertFails(setDoc(doc(as("w1"), "projects/p4"), { name: "N", clientId: "c1", status: "draft", materialIncluded: true, archived: false, memberIds: ["w1"] }));
   });
   it("l'intervenant ne peut pas modifier le nom du projet, mais peut basculer le statut auto", async () => {
     await assertFails(updateDoc(doc(as("w1"), "projects/p1"), { name: "Piraté" }));

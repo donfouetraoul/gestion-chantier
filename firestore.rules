@@ -49,6 +49,20 @@ service cloud.firestore {
         && (!('notes' in request.resource.data)
             || (request.resource.data.notes is string && request.resource.data.notes.size() <= 2000));
     }
+    function validProject() {
+      return request.resource.data.keys().hasOnly(['name', 'clientId', 'clientName', 'street', 'zip', 'city', 'status', 'startDate', 'plannedEndDate', 'actualEndDate', 'materialIncluded', 'notes', 'memberIds', 'managerIds', 'progress', 'archived', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.clientId is string && request.resource.data.clientId.size() > 0
+        && request.resource.data.status in ['draft', 'planned', 'in_progress', 'suspended', 'done', 'invoiced']
+        && request.resource.data.memberIds is list && request.resource.data.memberIds.size() <= 50
+        && request.resource.data.materialIncluded is bool
+        && request.resource.data.archived is bool
+        && request.resource.data.get('startDate', '') is string && request.resource.data.get('startDate', '').size() <= 10
+        && request.resource.data.get('plannedEndDate', '') is string && request.resource.data.get('plannedEndDate', '').size() <= 10
+        && request.resource.data.get('actualEndDate', '') is string && request.resource.data.get('actualEndDate', '').size() <= 10
+        && request.resource.data.get('notes', '') is string && request.resource.data.get('notes', '').size() <= 2000;
+    }
     function invitationPath() {
       return /databases/$(database)/documents/invitations/$(request.auth.token.email);
     }
@@ -154,7 +168,12 @@ service cloud.firestore {
     // ---------- Projets ----------
     match /projects/{projectId} {
       allow read: if isStaff() || (isActive() && uid() in resource.data.memberIds);
-      allow create, update: if isStaff() && request.resource.data.memberIds is list;
+      // « Facturé » est une décision financière : réservée à l'administrateur (entrée et sortie du statut).
+      allow create: if isStaff() && validProject()
+        && (request.resource.data.status != 'invoiced' || isAdmin());
+      allow update: if isStaff() && validProject()
+        && (request.resource.data.status != 'invoiced' || isAdmin())
+        && (resource.data.status != 'invoiced' || isAdmin());
       // Passage auto "Terminé" quand la dernière pièce est finie (déclenché par un intervenant sans Cloud Functions).
       allow update: if isActive() && uid() in resource.data.memberIds
         && onlyChanges(['status', 'progress', 'actualEndDate', 'updatedAt'])
@@ -165,7 +184,13 @@ service cloud.firestore {
 
     // Montants facturés, acomptes, échéances : ADMIN uniquement.
     match /projectFinance/{projectId} {
-      allow read, write: if isAdmin();
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['billedAmount', 'depositAmount', 'installments', 'updatedAt'])
+        && request.resource.data.billedAmount is number && request.resource.data.billedAmount >= 0
+        && request.resource.data.depositAmount is number && request.resource.data.depositAmount >= 0
+        && request.resource.data.depositAmount <= request.resource.data.billedAmount
+        && request.resource.data.installments is list && request.resource.data.installments.size() <= 60;
     }
 
     // ---------- Pièces ----------
