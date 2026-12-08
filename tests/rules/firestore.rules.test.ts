@@ -231,6 +231,31 @@ describe("Phase 4 : projets", () => {
   });
 });
 
+describe("Phase 5 : pièces", () => {
+  const room = { projectId: "p1", type: "bedroom", label: "Chambre 2", status: "todo", progress: 0, doneCount: 0, totalCount: 0, order: 1, archived: false };
+  it("le chef crée et modifie une pièce ; l'intervenant ne crée pas", async () => {
+    await assertSucceeds(setDoc(doc(as("mgr1"), "rooms/r9"), room));
+    await assertSucceeds(updateDoc(doc(as("mgr1"), "rooms/r9"), { label: "Chambre enfant" }));
+    await assertFails(setDoc(doc(as("w1"), "rooms/r10"), room));
+  });
+  it("refuse statut inconnu, avancement hors 0–100, nom vide, champ inconnu", async () => {
+    await assertFails(setDoc(doc(as("mgr1"), "rooms/x"), { ...room, status: "blocked" }));
+    await assertFails(setDoc(doc(as("mgr1"), "rooms/x"), { ...room, progress: 101 }));
+    await assertFails(setDoc(doc(as("mgr1"), "rooms/x"), { ...room, label: "" }));
+    await assertFails(setDoc(doc(as("mgr1"), "rooms/x"), { ...room, extra: 1 }));
+  });
+  it("l'intervenant du projet met à jour l'avancement, pas le nom", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "rooms/r9"), room); });
+    await assertSucceeds(updateDoc(doc(as("w1"), "rooms/r9"), { status: "done", progress: 100, doneCount: 3, totalCount: 3 }));
+    await assertFails(updateDoc(doc(as("w1"), "rooms/r9"), { label: "Piraté" }));
+    await assertFails(updateDoc(doc(as("w2"), "rooms/r9"), { status: "done", progress: 100 })); // pas membre de p1
+  });
+  it("liste des pièces : contrainte sur le projet affecté", async () => {
+    await assertSucceeds(getDocs(query(collection(as("w1"), "rooms"), where("projectId", "==", "p1"))));
+    await assertFails(getDocs(query(collection(as("w1"), "rooms"), where("projectId", "==", "p2"))));
+  });
+});
+
 describe("Isolation financière", () => {
   it("seul l'admin lit taux horaires, finance projet, paramètres, transactions", async () => {
     for (const path of ["userRates/w1", "projectFinance/p1", "settings/app", "transactions/x", "maintenanceLedger/x", "contractFinance/x"]) {

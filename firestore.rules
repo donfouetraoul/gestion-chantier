@@ -58,10 +58,29 @@ service cloud.firestore {
         && request.resource.data.memberIds is list && request.resource.data.memberIds.size() <= 50
         && request.resource.data.materialIncluded is bool
         && request.resource.data.archived is bool
+        && request.resource.data.get('progress', 0) is number
+        && request.resource.data.get('progress', 0) >= 0 && request.resource.data.get('progress', 0) <= 100
         && request.resource.data.get('startDate', '') is string && request.resource.data.get('startDate', '').size() <= 10
         && request.resource.data.get('plannedEndDate', '') is string && request.resource.data.get('plannedEndDate', '').size() <= 10
         && request.resource.data.get('actualEndDate', '') is string && request.resource.data.get('actualEndDate', '').size() <= 10
         && request.resource.data.get('notes', '') is string && request.resource.data.get('notes', '').size() <= 2000;
+    }
+    function validRoomFields() {
+      return request.resource.data.status in ['todo', 'in_progress', 'done']
+        && request.resource.data.progress is number
+        && request.resource.data.progress >= 0 && request.resource.data.progress <= 100
+        && request.resource.data.doneCount is number && request.resource.data.doneCount >= 0
+        && request.resource.data.totalCount is number && request.resource.data.totalCount >= 0;
+    }
+    function validRoom() {
+      return request.resource.data.keys().hasOnly(['projectId', 'type', 'label', 'status', 'progress', 'doneCount', 'totalCount', 'order', 'notes', 'archived', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.projectId is string && request.resource.data.projectId.size() > 0
+        && request.resource.data.type is string && request.resource.data.type.size() <= 30
+        && request.resource.data.label is string
+        && request.resource.data.label.size() > 0 && request.resource.data.label.size() <= 80
+        && request.resource.data.archived is bool
+        && request.resource.data.get('notes', '') is string && request.resource.data.get('notes', '').size() <= 2000
+        && validRoomFields();
     }
     function invitationPath() {
       return /databases/$(database)/documents/invitations/$(request.auth.token.email);
@@ -196,10 +215,12 @@ service cloud.firestore {
     // ---------- Pièces ----------
     match /rooms/{roomId} {
       allow read: if canSeeProject(resource.data.projectId);
-      allow create: if isStaff();
-      allow update: if isStaff()
+      allow create: if isStaff() && validRoom();
+      allow update: if (isStaff() && validRoom())
+        // Avancement automatique (dernière tâche terminée) déclenché par un intervenant du projet.
         || (isMember(resource.data.projectId)
-            && onlyChanges(['status', 'progress', 'doneCount', 'totalCount', 'updatedAt']));
+            && onlyChanges(['status', 'progress', 'doneCount', 'totalCount', 'updatedAt'])
+            && validRoomFields());
       allow delete: if isStaff();
     }
 

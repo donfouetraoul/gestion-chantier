@@ -14,6 +14,10 @@ vi.mock("@/lib/projectsDb", () => ({
   watchProjects: (_r: string, _u: string, cb: (d: unknown) => void) => { h.cb.projects = cb; return () => {}; },
   watchFinances: (cb: (d: unknown) => void) => { h.cb.finances = cb; return () => {}; },
 }));
+vi.mock("@/lib/roomsDb", () => ({
+  watchRooms: (_id: string, cb: (d: unknown) => void) => { cb([]); return () => {}; },
+  addRooms: vi.fn(), updateRoom: vi.fn(), setRoomArchived: vi.fn(), deleteRoom: vi.fn(), duplicateRoom: vi.fn(), fetchRooms: vi.fn(),
+}));
 vi.mock("@/lib/clientsDb", () => ({ watchClients: (cb: (d: unknown) => void) => { h.cb.clients = cb; return () => {}; } }));
 vi.mock("@/lib/access", () => ({ watchUsers: (cb: (d: unknown) => void) => { h.cb.users = cb; return () => {}; } }));
 vi.mock("@/components/AuthProvider", () => ({

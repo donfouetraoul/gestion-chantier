@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Archive, ArchiveRestore, CalendarDays, Copy, MapPin, Package, Pencil, Plus, Search, Trash2, Users as UsersIcon } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ProjectForm } from "@/components/ProjectForm";
+import { RoomsSection } from "@/components/RoomsSection";
 import { Accordion } from "@/components/ui/Accordion";
 import { KebabMenu } from "@/components/ui/KebabMenu";
 import { Modal } from "@/components/ui/Modal";
@@ -23,8 +24,8 @@ const Badge = ({ status }: { status: ProjectStatus }) => (
   <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[status]}`}>{STATUS_LABELS[status]}</span>
 );
 
-function Details({ p, users, finance, role, onStatus }: {
-  p: Project; users: UserProfile[]; finance?: ProjectFinance; role: UserProfile["role"]; onStatus: (to: ProjectStatus) => void;
+function Details({ p, users, finance, role, uid, onStatus }: {
+  p: Project; users: UserProfile[]; finance?: ProjectFinance; role: UserProfile["role"]; uid: string; onStatus: (to: ProjectStatus) => void;
 }) {
   const map = mapsLink(p);
   const team = p.memberIds.map((id) => users.find((u) => u.uid === id)?.displayName ?? "Utilisateur supprimé");
@@ -45,8 +46,10 @@ function Details({ p, users, finance, role, onStatus }: {
       <div>
         <div className="mb-1 flex justify-between"><span>Avancement</span><span>{p.progress} %</span></div>
         <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full bg-brand-600" style={{ width: `${p.progress}%` }} /></div>
-        <p className="mt-1 text-slate-500">Les pièces et tâches (Phases 5 et 6) alimenteront cet avancement.</p>
+        <p className="mt-1 text-slate-500">Moyenne de l'avancement des pièces ; toutes terminées ⇒ projet terminé.</p>
       </div>
+
+      <RoomsSection project={p} canEdit={role !== "worker"} uid={uid} />
 
       {moves.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
@@ -166,7 +169,7 @@ export default function ProjectsPage() {
               ]} />
             ) : undefined}
           >
-            <Details p={p} users={users} finance={finances[p.id]} role={role}
+            <Details p={p} users={users} finance={finances[p.id]} role={role} uid={uid}
               onStatus={(to) => run(() => updateProjectStatus(p.id, applyStatusChange(p, to, todayIso())))} />
           </Accordion>
         ))}
