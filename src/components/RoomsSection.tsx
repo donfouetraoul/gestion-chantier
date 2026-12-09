@@ -41,13 +41,14 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
   const [showArchived, setShowArchived] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => watchRooms(project.id, setRooms), [project.id]);
   useEffect(() => watchProjectTasks(project.id, setTasks), [project.id]);
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>): Promise<boolean> {
     setError(null);
-    try { await action(); } catch { setError("Action refusée ou impossible."); }
+    try { await action(); return true; } catch { setError("Action refusée ou impossible."); return false; }
   }
 
   async function add() {
@@ -55,12 +56,11 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
       const label = custom.trim();
       if (!label) return setError("Saisissez un nom de pièce.");
       if (rooms.some((r) => r.label.trim().toLowerCase() === label.toLowerCase())) return setError("Une pièce porte déjà ce nom.");
-      await run(() => addRooms(project, rooms, "other", [label], uid));
-      setCustom("");
+      if (await run(() => addRooms(project, rooms, "other", [label], uid))) { setCustom(""); setAdding(false); }
       return;
     }
     const labels = nextRoomLabels(typeLabel(type), rooms, qty);
-    await run(() => addRooms(project, rooms, type, labels, uid));
+    if (await run(() => addRooms(project, rooms, type, labels, uid))) { setQty(1); setAdding(false); }
   }
 
   const visible = rooms.filter((r) => showArchived || !r.archived);
@@ -138,7 +138,12 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
         </Accordion>
       ))}
 
-      {canEdit && (
+      {canEdit && !adding && (
+        <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white">
+          <Plus size={16} aria-hidden /> Ajouter une pièce
+        </button>
+      )}
+      {canEdit && adding && (
         <div className="flex flex-wrap items-end gap-2 rounded-xl border border-dashed border-slate-300 p-3 dark:border-slate-700">
           <label className="space-y-1 text-xs"><span>Type de pièce</span>
             <select aria-label="Type de pièce" className={field + " block"} value={type} onChange={(e) => setType(e.target.value)}>
@@ -155,6 +160,7 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
           <button onClick={add} className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white">
             <Plus size={16} aria-hidden /> Ajouter
           </button>
+          <button onClick={() => { setAdding(false); setError(null); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">Annuler</button>
         </div>
       )}
       {taskForm && (

@@ -12,17 +12,17 @@ import { AppShell } from "@/components/AppShell";
 const profile = (role: string) => ({ uid: "u", email: "a@x.fr", displayName: "Moi", role, active: true }) as never;
 
 describe("Navigation mobile", () => {
-  it("administrateur : « Plus » donne accès à Finances, Frais appli et Accès", () => {
+  it("administrateur : Finances, Frais appli et Accès visibles directement dans la barre (deux lignes)", () => {
     render(<AppShell profile={profile("admin")}><p>x</p></AppShell>);
     const bar = screen.getByRole("navigation", { name: "Navigation mobile" });
-    expect(within(bar).queryByText("Finances")).toBeNull();
-    fireEvent.click(within(bar).getByRole("button", { name: "Plus de modules" }));
-    const menu = screen.getByRole("menu", { name: "Autres modules" });
-    for (const label of ["Finances", "Frais appli", "Accès"]) expect(within(menu).getByText(label)).toBeTruthy();
+    for (const label of ["Finances", "Frais appli", "Accès"]) expect(within(bar).getByText(label)).toBeTruthy();
+    expect(within(bar).queryByRole("button")).toBeNull();
+    expect(bar.className).toContain("grid-cols-5");
   });
-  it("intervenant : pas de bouton Plus", () => {
-    render(<AppShell profile={profile("worker")}><p>x</p></AppShell>);
-    expect(screen.queryByRole("button", { name: "Plus de modules" })).toBeNull();
+  it("super administrateur : l'onglet Accès est visible", () => {
+    render(<AppShell profile={profile("superadmin")}><p>x</p></AppShell>);
+    const bar = screen.getByRole("navigation", { name: "Navigation mobile" });
+    expect(within(bar).getByText("Accès")).toBeTruthy();
   });
   it("super admin voit Paramètres, pas l'administrateur", () => {
     const { unmount } = render(<AppShell profile={profile("superadmin")}><p>x</p></AppShell>);

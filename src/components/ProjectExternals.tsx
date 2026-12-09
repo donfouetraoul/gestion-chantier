@@ -18,32 +18,34 @@ export function ProjectExternals({ projectId, lines, uid }: { projectId: string;
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => watchExternals(setDirectory), []);
   const sum = summarizeLines(lines);
 
-  async function run(a: () => Promise<void>) {
+  async function run(a: () => Promise<void>): Promise<boolean> {
     setError(null);
-    try { await a(); } catch { setError("Action refusée ou impossible."); }
+    try { await a(); return true; } catch { setError("Action refusée ou impossible."); return false; }
   }
 
   async function add() {
     const cents = amount.trim() === "" ? 0 : parseAmountCents(amount);
     if (cents === null) return setError("Montant invalide (exemple : 1 200,00).");
     if (!pick) return setError("Choisissez une personne.");
+    let ok = false;
     if (pick === NEW) {
       const name = newName.trim();
       if (!name) return setError("Saisissez le nom de la personne.");
-      await run(async () => {
+      ok = await run(async () => {
         const id = await createExternal({ kind: newKind, name, phone: "", email: "", trade: "", notes: "" }, uid);
         await addLine(projectId, { id, name, kind: newKind }, label, cents, uid);
       });
     } else {
       const e = directory.find((x) => x.id === pick);
       if (!e) return setError("Personne introuvable.");
-      await run(() => addLine(projectId, e, label, cents, uid));
+      ok = await run(() => addLine(projectId, e, label, cents, uid));
     }
-    setPick(""); setNewName(""); setLabel(""); setAmount("");
+    if (ok) { setPick(""); setNewName(""); setLabel(""); setAmount(""); setAdding(false); }
   }
 
   return (
@@ -68,7 +70,10 @@ export function ProjectExternals({ projectId, lines, uid }: { projectId: string;
         <p>Total prévu : <strong>{formatEuros(sum.total)}</strong> · Payé : {formatEuros(sum.paid)} · <strong>Reste à payer : {formatEuros(sum.remaining)}</strong>
           {sum.workers > 0 && sum.suppliers > 0 && <span className="text-slate-500"> (intervenants {formatEuros(sum.workers)} · fournisseurs {formatEuros(sum.suppliers)})</span>}</p>
       )}
-      <div className="flex flex-wrap items-end gap-2">
+      {!adding && (
+        <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white"><Plus size={16} aria-hidden /> Ajouter une personne</button>
+      )}
+      {adding && <div className="flex flex-wrap items-end gap-2">
         <label className="space-y-1 text-xs"><span>Personne</span>
           <select aria-label="Personne à ajouter" className={field + " block"} value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">— choisir —</option>
@@ -86,7 +91,8 @@ export function ProjectExternals({ projectId, lines, uid }: { projectId: string;
         <label className="space-y-1 text-xs"><span>Mission (facultatif)</span><input aria-label="Mission" className={field + " block w-36"} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="ex : Électricité" /></label>
         <label className="space-y-1 text-xs"><span>Montant TTC (€)</span><input aria-label="Montant TTC" inputMode="decimal" className={field + " block w-28"} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="1 200,00" /></label>
         <button onClick={add} className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white"><Plus size={16} aria-hidden /> Ajouter</button>
-      </div>
+        <button onClick={() => { setAdding(false); setError(null); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">Annuler</button>
+      </div>}
     </section>
   );
 }

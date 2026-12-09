@@ -48,6 +48,8 @@ const client = { id: "c1", name: "Dupont", kind: "individual", contactName: "", 
 const users = [
   { uid: "w1", email: "w@x.fr", displayName: "Walid", role: "worker", active: true },
   { uid: "m1", email: "m@x.fr", displayName: "Marie", role: "manager", active: true },
+  { uid: "s1", email: "s@x.fr", displayName: "Superboss", role: "superadmin", active: true },
+  { uid: "a1", email: "a@x.fr", displayName: "Djincebis", role: "admin", active: true },
 ];
 
 function setup(role: string, list: unknown[] = []) {
@@ -64,6 +66,13 @@ describe("Page Projets (intégration)", () => {
   it("état vide pour le staff", () => {
     setup("manager");
     expect(screen.getByText(/Aucun projet\. Touchez/)).toBeInTheDocument();
+  });
+
+  it("équipe affectée : le Super administrateur n'est pas proposé, l'administrateur oui", () => {
+    setup("manager");
+    fireEvent.click(screen.getByRole("button", { name: /Nouveau projet/ }));
+    expect(screen.queryByLabelText(/Superboss/)).toBeNull();
+    expect(screen.getByLabelText(/Djincebis/)).toBeInTheDocument();
   });
 
   it("création : nom et client obligatoires, adresse préremplie depuis le client, équipe enregistrée", async () => {

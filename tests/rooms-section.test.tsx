@@ -40,15 +40,21 @@ describe("RoomsSection (intégration)", () => {
     render(<RoomsSection project={project} canEdit uid="u1" />);
     show([]);
     expect(screen.getByText(/Aucune pièce/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Type de pièce")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter une pièce" }));
     fireEvent.change(screen.getByLabelText("Type de pièce"), { target: { value: "bedroom" } });
     fireEvent.change(screen.getByLabelText("Quantité"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: /Ajouter/ }));
     await waitFor(() => expect(db.addRooms).toHaveBeenCalledWith(project, [], "bedroom", ["Chambre", "Chambre 2"], "u1"));
+    // le formulaire se referme : il faut re-toucher le bouton pour créer à nouveau
+    await waitFor(() => expect(screen.queryByLabelText("Type de pièce")).toBeNull());
+    expect(screen.getByRole("button", { name: "Ajouter une pièce" })).toBeInTheDocument();
   });
 
   it("une troisième chambre prend le premier numéro libre", async () => {
     render(<RoomsSection project={project} canEdit uid="u1" />);
     show([room("1", "Chambre"), room("3", "Chambre 3")]);
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter une pièce" }));
     fireEvent.change(screen.getByLabelText("Type de pièce"), { target: { value: "bedroom" } });
     fireEvent.click(screen.getByRole("button", { name: /Ajouter/ }));
     await waitFor(() => expect(db.addRooms).toHaveBeenCalledWith(project, expect.any(Array), "bedroom", ["Chambre 2"], "u1"));
@@ -57,6 +63,7 @@ describe("RoomsSection (intégration)", () => {
   it("pièce libre : nom obligatoire et unique", async () => {
     render(<RoomsSection project={project} canEdit uid="u1" />);
     show([room("1", "Buanderie", { type: "other" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter une pièce" }));
     fireEvent.change(screen.getByLabelText("Type de pièce"), { target: { value: "other" } });
     fireEvent.click(screen.getByRole("button", { name: /Ajouter/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Saisissez un nom");

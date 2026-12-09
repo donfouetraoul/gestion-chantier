@@ -79,7 +79,7 @@ export function ProjectForm({ initial, initialFinance, clients, users, isAdmin, 
   }
 
   const err = (k: keyof ProjectErrors) => errors[k] && <span role="alert" className="text-sm text-red-600 dark:text-red-400">{errors[k]}</span>;
-  const assignable = users.filter((u) => u.active).sort((a, b) => a.displayName.localeCompare(b.displayName, "fr"));
+  const assignable = users.filter((u) => u.active && u.role !== "superadmin").sort((a, b) => a.displayName.localeCompare(b.displayName, "fr"));
 
   return (
     <form onSubmit={submit} noValidate className="space-y-3">
