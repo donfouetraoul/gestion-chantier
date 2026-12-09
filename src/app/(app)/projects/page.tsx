@@ -43,6 +43,7 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
   const sum = finance ? financeSummary(finance) : null;
   return (
     <div className="space-y-3 text-sm">
+      <Accordion title="Client" subtitle={p.clientName || undefined} defaultOpen>
       <div className="space-y-1.5">
         <p><strong>Client :</strong> {p.clientName || "—"}</p>
         {formatAddress(p) && (map ? <a className="inline-flex items-center gap-2 text-brand-700 underline dark:text-orange-400" href={map} target="_blank" rel="noopener noreferrer"><MapPin size={16} aria-hidden /> {formatAddress(p)}</a> : <p>{formatAddress(p)}</p>)}
@@ -51,7 +52,8 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
         <p className="inline-flex items-center gap-2"><Package size={16} aria-hidden /> Matériel {p.materialIncluded ? "inclus" : "non inclus"}</p>
         <p className="inline-flex items-center gap-2"><UsersIcon size={16} aria-hidden /> {team.length ? team.join(", ") : "Aucun intervenant affecté"}</p>
       </div>
-      {p.notes && <p className="whitespace-pre-wrap rounded-lg bg-amber-50 p-3 dark:bg-amber-950/40">{p.notes}</p>}
+      {p.notes && <p className="mt-2 whitespace-pre-wrap rounded-lg bg-amber-50 p-3 dark:bg-amber-950/40">{p.notes}</p>}
+      </Accordion>
 
       <div>
         <div className="mb-1 flex justify-between"><span>Avancement</span><span>{p.progress} %</span></div>
@@ -59,7 +61,9 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
         <p className="mt-1 text-slate-500">Moyenne de l'avancement des pièces ; toutes terminées ⇒ projet terminé.</p>
       </div>
 
-      <RoomsSection project={p} canEdit={role !== "worker"} uid={uid} me={{ uid, role, displayName: me }} users={users} externals={externals} />
+      <Accordion title="Pièces" defaultOpen>
+        <RoomsSection project={p} canEdit={role !== "worker"} uid={uid} me={{ uid, role, displayName: me }} users={users} externals={externals} />
+      </Accordion>
 
       {moves.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
@@ -72,11 +76,11 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
         </div>
       )}
 
-      {admin && <ProjectExternals projectId={p.id} lines={lines} uid={uid} />}
+      {admin && <Accordion title="Équipe et rémunérations"><ProjectExternals projectId={p.id} lines={lines} uid={uid} /></Accordion>}
 
       {isAdminRole(role) && (
-        <div className="space-y-1 rounded-xl border border-violet-300 p-3 dark:border-violet-800">
-          <p className="font-medium">Finances</p>
+        <Accordion title="Finances">
+        <div className="space-y-1">
           {finance && sum ? (
             <>
               <p>Facturé TTC : {formatEuros(finance.billedAmount)} · Acompte : {formatEuros(finance.depositAmount)}</p>
@@ -93,6 +97,7 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
             </>
           ) : <p className="text-slate-500">Aucun montant saisi (Modifier → Finances).</p>}
         </div>
+        </Accordion>
       )}
     </div>
   );

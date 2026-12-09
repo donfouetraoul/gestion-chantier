@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MANUAL_PROGRESS, nextOrder, nextRoomLabels, projectProgress, roomAuto, syncProject, typeLabel, ROOM_TYPES } from "@/lib/rooms";
+import { MANUAL_PROGRESS, nextOrder, nextRoomLabels, roomLabelsFor, projectProgress, roomAuto, syncProject, typeLabel, ROOM_TYPES } from "@/lib/rooms";
 import { parseRoom } from "@/lib/roomsDb";
 
 describe("types de pièces", () => {
@@ -94,4 +94,10 @@ describe("parseRoom", () => {
     expect(parseRoom("r", { label: "Salon", status: "bizarre" })).toMatchObject({ status: "todo", progress: 0, doneCount: 0, archived: false });
     expect(parseRoom("r", { status: "done" }).status).toBe("done");
   });
+});
+
+describe("roomLabelsFor (quantité 1 à 5)", () => {
+  it("une pièce : nom simple", () => expect(roomLabelsFor("Salon", [], 1)).toEqual(["Salon"]));
+  it("plusieurs : Salon 1, Salon 2, Salon 3", () => expect(roomLabelsFor("Salon", [], 3)).toEqual(["Salon 1", "Salon 2", "Salon 3"]));
+  it("saute les numéros déjà pris", () => expect(roomLabelsFor("Salon", [{ label: "Salon 1" }, { label: "salon 3" }], 2)).toEqual(["Salon 2", "Salon 4"]));
 });

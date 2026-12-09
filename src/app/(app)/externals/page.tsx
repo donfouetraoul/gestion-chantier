@@ -73,7 +73,7 @@ export default function ExternalsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Équipe externe</h1>
+        <h1 className="text-xl font-semibold">Équipe</h1>
         <button onClick={() => setEditing({ ext: null })} className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white"><Plus size={16} aria-hidden /> Ajouter</button>
       </div>
       <p className="text-sm text-slate-500">Intervenants et fournisseurs sans accès à l'application. Les montants TTC se saisissent dans chaque projet.</p>

@@ -49,9 +49,8 @@ export function ProjectExternals({ projectId, lines, uid }: { projectId: string;
   }
 
   return (
-    <section aria-label="Équipe externe" className="space-y-2 rounded-xl border border-violet-300 p-3 dark:border-violet-800">
-      <p className="font-medium">Équipe externe et rémunérations (TTC)</p>
-      <p className="text-slate-500">Personnes sans accès à l'application, suivies pour ce projet. Montant forfaitaire TTC, pas de taux horaire.</p>
+    <section aria-label="Équipe et rémunérations" className="space-y-2">
+      <p className="text-slate-500">Intervenants et fournisseurs sans accès à l'application, suivis pour ce projet. Montant forfaitaire TTC, pas de taux horaire.</p>
       {error && <p role="alert" className="text-red-600 dark:text-red-400">{error}</p>}
       {lines.length === 0 && <p className="text-slate-500">Aucune personne rattachée.</p>}
       <ul className="space-y-1">

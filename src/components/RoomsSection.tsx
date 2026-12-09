@@ -10,7 +10,7 @@ import type { Project } from "@/lib/projects";
 import { createTasks, deleteTask, syncRoomLabel, updateTask, watchProjectTasks } from "@/lib/tasksDb";
 import { emptyDraft, type Task, type TaskDraft } from "@/lib/tasks";
 import {
-  ROOM_STATUS_LABELS, ROOM_STATUS_STYLES, ROOM_TYPES, nextRoomLabels, typeLabel, type Room, type RoomStatus,
+  ROOM_STATUS_LABELS, ROOM_STATUS_STYLES, ROOM_TYPES, nextRoomLabels, roomLabelsFor, typeLabel, type Room, type RoomStatus,
 } from "@/lib/rooms";
 import { addRooms, deleteRoom, duplicateRoom, setRoomArchived, updateRoom, watchRooms } from "@/lib/roomsDb";
 
@@ -59,7 +59,7 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
       if (await run(() => addRooms(project, rooms, "other", [label], uid))) { setCustom(""); setAdding(false); }
       return;
     }
-    const labels = nextRoomLabels(typeLabel(type), rooms, qty);
+    const labels = roomLabelsFor(typeLabel(type), rooms, qty);
     if (await run(() => addRooms(project, rooms, type, labels, uid))) { setQty(1); setAdding(false); }
   }
 
@@ -154,8 +154,9 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
               <input aria-label="Nom de la nouvelle pièce" className={field + " block"} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="ex : Buanderie" /></label>
           ) : (
             <label className="space-y-1 text-xs"><span>Quantité</span>
-              <input aria-label="Quantité" type="number" min={1} max={10} className={field + " block w-20"} value={qty}
-                onChange={(e) => setQty(Math.max(1, Math.min(10, Math.floor(Number(e.target.value)) || 1)))} /></label>
+              <select aria-label="Quantité" className={field + " block w-20"} value={qty} onChange={(e) => setQty(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select></label>
           )}
           <button onClick={add} className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white">
             <Plus size={16} aria-hidden /> Ajouter

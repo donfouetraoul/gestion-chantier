@@ -44,8 +44,9 @@ describe("RoomsSection (intégration)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ajouter une pièce" }));
     fireEvent.change(screen.getByLabelText("Type de pièce"), { target: { value: "bedroom" } });
     fireEvent.change(screen.getByLabelText("Quantité"), { target: { value: "2" } });
+    expect(within(screen.getByLabelText("Quantité")).getAllByRole("option")).toHaveLength(5);
     fireEvent.click(screen.getByRole("button", { name: /Ajouter/ }));
-    await waitFor(() => expect(db.addRooms).toHaveBeenCalledWith(project, [], "bedroom", ["Chambre", "Chambre 2"], "u1"));
+    await waitFor(() => expect(db.addRooms).toHaveBeenCalledWith(project, [], "bedroom", ["Chambre 1", "Chambre 2"], "u1"));
     // le formulaire se referme : il faut re-toucher le bouton pour créer à nouveau
     await waitFor(() => expect(screen.queryByLabelText("Type de pièce")).toBeNull());
     expect(screen.getByRole("button", { name: "Ajouter une pièce" })).toBeInTheDocument();

@@ -135,7 +135,22 @@ describe("Page Projets (intégration)", () => {
     setup("admin", [proj("1", "Villa")]);
     push("finances", { "1": { billedAmount: 100000, depositAmount: 30000, installments: [{ dueDate: "2026-12-31", amount: 70000, paid: false }] } });
     fireEvent.click(screen.getByRole("button", { name: /^Villa/ }));
+    expect(screen.queryByText(/Reste à encaisser/)).toBeNull(); // section repliée par défaut
+    fireEvent.click(screen.getByRole("button", { name: "Finances" }));
     expect(screen.getByText(/Reste à encaisser/)).toHaveTextContent(/700,00/);
+    fireEvent.click(screen.getByRole("button", { name: "Finances" }));
+    expect(screen.queryByText(/Reste à encaisser/)).toBeNull();
+  });
+
+  it("sections repliables : Client et Pièces ouvertes, Équipe et rémunérations repliée", () => {
+    setup("admin", [proj("1", "Villa")]);
+    fireEvent.click(screen.getByRole("button", { name: /^Villa/ }));
+    expect(screen.getByRole("button", { name: "Pièces" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: /^Client/ })).toHaveAttribute("aria-expanded", "true");
+    const team = screen.getByRole("button", { name: "Équipe et rémunérations" });
+    expect(team).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: /^Client/ }));
+    expect(screen.queryByText(/Début/)).toBeNull();
   });
 
   it("changement de statut : dates automatiques, et Facturé uniquement pour l'admin", () => {

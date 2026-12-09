@@ -101,3 +101,18 @@ export function syncProject(
   if (p.status === "done" && !allDone) return { progress, status: "in_progress", actualEndDate: "" };
   return progress !== p.progress ? { progress } : null;
 }
+
+/**
+ * Plusieurs pièces du même type : « Salon 1 », « Salon 2 »… (premiers numéros libres).
+ * Une seule pièce : nom simple (« Salon »), puis « Salon 2 »… si le nom existe déjà.
+ */
+export function roomLabelsFor(base: string, existing: Pick<Room, "label">[], quantity: number): string[] {
+  if (quantity <= 1) return nextRoomLabels(base, existing, 1);
+  const used = new Set(existing.map((r) => r.label.trim().toLowerCase()));
+  const out: string[] = [];
+  for (let n = 1; out.length < quantity; n++) {
+    const label = `${base} ${n}`;
+    if (!used.has(label.toLowerCase())) out.push(label);
+  }
+  return out;
+}
