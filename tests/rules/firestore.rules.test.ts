@@ -555,3 +555,40 @@ describe("Phase 8 : grand livre Maintenance Application", () => {
     await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/r3"), { ...rev, amount: 14000 }));
   });
 });
+
+describe("Phase 9 : contrats d'entretien", () => {
+  const contract = { clientId: "c1", clientName: "Client", equipment: "Chaudière", technicianId: "w1", status: "active", archived: false };
+  const charge = {
+    sourceType: "contract", sourceId: "k1", sourceName: "Client — Chaudière", kind: "charge", date: "2026-12-09", billedAmount: 48000, materialAmount: 0,
+    baseAmount: 48000, percent: 2, amount: 960, dueDate: "2026-12-15", note: "Échéance de contrat encaissée", createdBy: "admin1",
+  };
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "maintenanceContracts/k1"), contract);
+      await setDoc(doc(db, "contractFinance/k1"), { annualPrice: 48000, paymentMode: "annual", schedule: [] });
+      await setDoc(doc(db, "maintenanceInterventions/i1"), { contractId: "k1", technicianId: "w1", plannedDate: "2026-12-15", status: "planned" });
+    });
+  });
+  it("le technicien affecté lit son contrat, pas celui des autres ; les tarifs sont réservés à l'administrateur", async () => {
+    await assertSucceeds(getDoc(doc(as("w1"), "maintenanceContracts/k1")));
+    await assertFails(getDoc(doc(as("w2"), "maintenanceContracts/k1")));
+    await assertFails(getDoc(doc(as("mgr1"), "contractFinance/k1")));
+    await assertFails(getDoc(doc(as("w1"), "contractFinance/k1")));
+    await assertSucceeds(getDoc(doc(as("admin1"), "contractFinance/k1")));
+  });
+  it("le technicien clôture son intervention et crée la suivante ; pas une intervention sans précédente clôturée", async () => {
+    await assertFails(setDoc(doc(as("w1"), "maintenanceInterventions/n0"), { contractId: "k1", technicianId: "w1", plannedDate: "2027-12-15", status: "planned", previousId: "" }));
+    await assertFails(setDoc(doc(as("w1"), "maintenanceInterventions/n1"), { contractId: "k1", technicianId: "w1", plannedDate: "2027-12-15", status: "planned", previousId: "i1" }));
+    await assertFails(updateDoc(doc(as("w2"), "maintenanceInterventions/i1"), { status: "done" }));
+    await assertSucceeds(updateDoc(doc(as("w1"), "maintenanceInterventions/i1"), { status: "done", reportNotes: "RAS", doneAt: "2026-12-15" }));
+    await assertSucceeds(setDoc(doc(as("w1"), "maintenanceInterventions/n1"), { contractId: "k1", technicianId: "w1", plannedDate: "2027-12-15", status: "planned", previousId: "i1" }));
+  });
+  it("frais d'une échéance : administrateur, identifiant fixe, pourcentage en vigueur, une seule fois", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "maintenanceLedger/c_k1_2026-12-15"), charge));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/c_k1_2026-12-15"), charge)); // doublon
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/autre"), { ...charge, dueDate: "2027-01-15" }));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/c_k1_2027-01-15"), { ...charge, dueDate: "2027-01-15", amount: 100 }));
+    await assertFails(setDoc(doc(as("mgr1"), "maintenanceLedger/c_k1_2026-12-16"), { ...charge, dueDate: "2026-12-16", createdBy: "mgr1" }));
+  });
+});

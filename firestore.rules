@@ -386,7 +386,7 @@ service cloud.firestore {
     //  - payment    : règlement reçu, enregistré par le super admin.
     match /maintenanceLedger/{entryId} {
       function ledgerBase() {
-        return request.resource.data.keys().hasOnly(['sourceType', 'sourceId', 'sourceName', 'kind', 'date', 'billedAmount', 'materialAmount', 'baseAmount', 'percent', 'amount', 'note', 'createdBy', 'createdAt'])
+        return request.resource.data.keys().hasOnly(['sourceType', 'sourceId', 'sourceName', 'kind', 'date', 'billedAmount', 'materialAmount', 'baseAmount', 'percent', 'amount', 'note', 'dueDate', 'createdBy', 'createdAt'])
           && request.resource.data.keys().hasAll(['sourceType', 'sourceId', 'kind', 'date', 'amount', 'createdBy', 'createdAt'])
           && request.resource.data.sourceType in ['project', 'contract', 'account']
           && request.resource.data.createdBy == uid()
@@ -409,10 +409,25 @@ service cloud.firestore {
           && d.percent == (exists(set) ? get(set).data.get('maintenancePercent', 2) : 2)
           && math.abs(d.amount - d.baseAmount * d.percent / 100) <= 0.5;
       }
+      // Frais d'une échéance de contrat encaissée : un seul par échéance (identifiant fixe c_<contrat>_<échéance>).
+      function validContractCharge() {
+        let d = request.resource.data;
+        let fin = /databases/$(database)/documents/contractFinance/$(d.sourceId);
+        let set = /databases/$(database)/documents/settings/app;
+        return d.sourceType == 'contract'
+          && d.get('dueDate', '') is string && d.get('dueDate', '').size() == 10
+          && entryId == 'c_' + d.sourceId + '_' + d.get('dueDate', '')
+          && exists(fin)
+          && d.billedAmount > 0 && d.billedAmount <= get(fin).data.annualPrice
+          && d.materialAmount == 0
+          && d.baseAmount == d.billedAmount
+          && d.percent == (exists(set) ? get(set).data.get('maintenancePercent', 2) : 2)
+          && math.abs(d.amount - d.baseAmount * d.percent / 100) <= 0.5;
+      }
       allow read: if isAdmin();
       allow update, delete: if false;
       allow create: if isAdmin() && ledgerBase() && (
-        (request.resource.data.kind == 'charge' && validProjectCharge())
+        (request.resource.data.kind == 'charge' && (validProjectCharge() || validContractCharge()))
         || (request.resource.data.kind == 'reversal' && request.resource.data.sourceType == 'project'
             && request.resource.data.amount <= 0
             && getAfter(/databases/$(database)/documents/projects/$(request.resource.data.sourceId)).data.status != 'invoiced')
@@ -434,7 +449,11 @@ service cloud.firestore {
       allow read: if isStaff() || (isActive() && resource.data.technicianId == uid());
       allow create: if isStaff()
         // Clôture par le technicien => création automatique de la prochaine intervention.
-        || (isActive() && request.resource.data.technicianId == uid() && request.resource.data.status == 'planned');
+        || (isActive() && request.resource.data.technicianId == uid() && request.resource.data.status == 'planned'
+            && request.resource.data.previousId is string && request.resource.data.previousId != ''
+            && getAfter(/databases/$(database)/documents/maintenanceInterventions/$(request.resource.data.previousId)).data.status == 'done'
+            && get(/databases/$(database)/documents/maintenanceInterventions/$(request.resource.data.previousId)).data.technicianId == uid()
+            && get(/databases/$(database)/documents/maintenanceInterventions/$(request.resource.data.previousId)).data.contractId == request.resource.data.contractId);
       allow update: if isStaff()
         || (isActive() && resource.data.technicianId == uid()
             && onlyChanges(['status', 'reportNotes', 'doneAt', 'updatedAt']));
