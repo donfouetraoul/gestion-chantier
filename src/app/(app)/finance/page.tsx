@@ -21,7 +21,7 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone?: "goo
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
       <p className="text-xs text-slate-500">{label}</p>
-      <p className={`text-lg font-semibold ${color}`}>{value}</p>
+      <p className={`whitespace-nowrap text-base font-semibold tabular-nums sm:text-lg ${color}`}>{value}</p>
     </div>
   );
 }
@@ -52,7 +52,7 @@ function TxList({ txs, onEdit, onDelete }: { txs: Transaction[]; onEdit: (t: Tra
         <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">
           <span className="min-w-0"><span className="text-slate-500">{t.date}</span> · {categoryLabel(t.category)}{t.label ? ` · ${t.label}` : ""}</span>
           <span className="flex shrink-0 items-center gap-1">
-            <strong className={t.type === "income" ? "text-emerald-700 dark:text-emerald-400" : ""}>{t.type === "income" ? "+" : "−"} {formatEuros(t.amount)}</strong>
+            <strong className={`whitespace-nowrap tabular-nums ${t.type === "income" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{t.type === "income" ? "+" : "−"} {formatEuros(t.amount)}</strong>
             <KebabMenu label={`Actions pour ${t.label || categoryLabel(t.category)} du ${t.date}`} actions={[
               { label: "Modifier", icon: <Pencil size={16} />, onSelect: () => onEdit(t) },
               { label: "Supprimer", icon: <Trash2 size={16} />, danger: true, onSelect: () => onDelete(t) },

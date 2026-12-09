@@ -22,12 +22,12 @@ function EntryList({ entries }: { entries: LedgerEntry[] }) {
     <ul className="space-y-1">
       {entries.map((e) => (
         <li key={e.id} className="rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">
-          <div className="flex items-center justify-between gap-2">
-            <span><span className="text-slate-500">{e.date}</span> · {KIND_LABELS[e.kind]}{e.sourceName && e.kind !== "payment" ? ` · ${e.sourceName}` : ""}</span>
-            <strong className={e.amount < 0 ? "text-emerald-700 dark:text-emerald-400" : ""}>{e.amount < 0 ? "−" : "+"} {formatEuros(Math.abs(e.amount))}</strong>
+          <div className="flex items-start justify-between gap-2">
+            <span className="min-w-0 break-words"><span className="text-slate-500">{e.date}</span> · {KIND_LABELS[e.kind]}{e.sourceName && e.kind !== "payment" ? ` · ${e.sourceName}` : ""}</span>
+            <strong className={`shrink-0 whitespace-nowrap tabular-nums ${e.amount < 0 ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{e.amount < 0 ? "−" : "+"} {formatEuros(Math.abs(e.amount))}</strong>
           </div>
           {e.kind !== "payment" && e.percent > 0 && (
-            <p className="text-xs text-slate-500">TTC {formatEuros(e.billedAmount)} − matériel {formatEuros(e.materialAmount)} = base {formatEuros(e.baseAmount)} × {e.percent} %</p>
+            <p className="break-words text-xs text-slate-500">TTC {formatEuros(e.billedAmount)} − matériel {formatEuros(e.materialAmount)} = base {formatEuros(e.baseAmount)} × {e.percent} %</p>
           )}
           {e.note && <p className="text-xs text-slate-500">{e.note}</p>}
         </li>
@@ -109,11 +109,11 @@ export default function FeesPage() {
       {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       {info && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{info}</p>}
 
-      <section aria-label="Compte Maintenance Application" className="grid grid-cols-3 gap-2">
+      <section aria-label="Compte Maintenance Application" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {[["Frais cumulés", t.accrued], ["Réglé", t.paid], ["Reste dû", t.due]].map(([label, v]) => (
           <div key={label as string} className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
             <p className="text-xs text-slate-500">{label}</p>
-            <p className="text-lg font-semibold">{formatEuros(v as number)}</p>
+            <p className="whitespace-nowrap text-lg font-semibold tabular-nums">{formatEuros(v as number)}</p>
           </div>
         ))}
       </section>
@@ -123,7 +123,7 @@ export default function FeesPage() {
         {rows.length === 0 && <p className="text-sm text-slate-500">Aucun frais pour l'instant : ils apparaissent quand un projet passe à « Facturé ».</p>}
         {rows.map((r) => (
           <Accordion key={`${r.sourceType}:${r.sourceId}`} title={r.sourceName || "Projet supprimé"} subtitle={`${r.sourceType === "contract" ? "Contrat" : "Projet"} · dernier mouvement ${r.lastDate}`}
-            actions={<strong>{formatEuros(sourceBalance(entries, r.sourceType, r.sourceId))}</strong>}>
+            actions={<strong className="shrink-0 whitespace-nowrap pr-1 tabular-nums">{formatEuros(sourceBalance(entries, r.sourceType, r.sourceId))}</strong>}>
             <div className="space-y-2">
               {isSuper && r.sourceType === "project" && (
                 <button onClick={() => recalc(r.sourceId)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700"><RefreshCw size={14} aria-hidden /> Recalculer avec les montants et le taux actuels</button>

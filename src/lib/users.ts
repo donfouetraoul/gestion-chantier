@@ -9,7 +9,8 @@ export function eurosToCents(input: string): number | null {
 }
 
 export function formatEuros(cents: number): string {
-  return (cents / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  // Espaces insécables : ni les milliers ni le « € » ne peuvent passer à la ligne.
+  return (cents / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\s\u202f]/g, "\u00a0") + "\u00a0€";
 }
 
 export function centsToInput(cents: number): string {

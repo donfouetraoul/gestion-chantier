@@ -89,8 +89,8 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
               {sum.unscheduled > 0 && <p className="text-amber-700 dark:text-amber-400">{formatEuros(sum.unscheduled)} non échéancés</p>}
               <ul className="space-y-1">
                 {finance.installments.map((i, k) => (
-                  <li key={k} className="flex justify-between rounded-lg bg-slate-100 px-3 py-1 dark:bg-slate-800">
-                    <span>{formatDateFr(i.dueDate)} — {formatEuros(i.amount)}</span><span>{i.paid ? "payée" : "à payer"}</span>
+                  <li key={k} className="flex flex-wrap justify-between gap-x-2 rounded-lg bg-slate-100 px-3 py-1 dark:bg-slate-800">
+                    <span className="whitespace-nowrap tabular-nums">{formatDateFr(i.dueDate)} — {formatEuros(i.amount)}</span><span>{i.paid ? "payée" : "à payer"}</span>
                   </li>
                 ))}
               </ul>

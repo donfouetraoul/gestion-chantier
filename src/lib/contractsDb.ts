@@ -127,6 +127,27 @@ export async function completeIntervention(i: Intervention, c: Contract, notes: 
   return next;
 }
 
+/** Corrige le rapport d'une intervention déjà clôturée (technicien affecté ou personnel). */
+export async function updateInterventionReport(i: Intervention, notes: string): Promise<void> {
+  const { db } = getFirebase();
+  const batch = writeBatch(db);
+  batch.update(doc(db, "maintenanceInterventions", i.id), { reportNotes: notes.trim().slice(0, 2000), updatedAt: serverTimestamp() });
+  await batch.commit();
+}
+
+/**
+ * Personnel : rouvre une intervention clôturée par erreur. L'intervention redevient « Prévue » et la suivante
+ * créée automatiquement (si elle n'est pas encore traitée) est annulée, dans le même lot.
+ */
+export async function reopenIntervention(i: Intervention): Promise<void> {
+  const { db } = getFirebase();
+  const batch = writeBatch(db);
+  batch.update(doc(db, "maintenanceInterventions", i.id), { status: "planned", doneAt: "", updatedAt: serverTimestamp() });
+  const s = await getDocs(query(collection(db, "maintenanceInterventions"), where("previousId", "==", i.id), where("status", "==", "planned")));
+  s.docs.forEach((d) => batch.update(d.ref, { status: "cancelled", updatedAt: serverTimestamp() }));
+  await batch.commit();
+}
+
 export async function cancelIntervention(i: Intervention): Promise<void> {
   const { db } = getFirebase();
   const batch = writeBatch(db);

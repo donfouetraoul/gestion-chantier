@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Archive, ArchiveRestore, CheckCircle2, Pencil, Plus, Power, Trash2, XCircle } from "lucide-react";
+import { Archive, ArchiveRestore, CheckCircle2, Pencil, Plus, Power, Trash2, Undo2, XCircle } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ContractForm } from "@/components/ContractForm";
 import { Accordion } from "@/components/ui/Accordion";
+import { Amount } from "@/components/ui/Amount";
 import { KebabMenu } from "@/components/ui/KebabMenu";
 import { Modal } from "@/components/ui/Modal";
 import { watchUsers } from "@/lib/access";
@@ -15,8 +16,8 @@ import {
   type Contract, type ContractFinance, type Intervention,
 } from "@/lib/contracts";
 import {
-  cancelIntervention, completeIntervention, createContract, deleteContract, markInstallmentPaid, setContractStatus, updateContract,
-  watchContractFinances, watchContracts, watchInterventions,
+  cancelIntervention, completeIntervention, createContract, deleteContract, markInstallmentPaid, reopenIntervention, setContractStatus, updateContract,
+  updateInterventionReport, watchContractFinances, watchContracts, watchInterventions,
 } from "@/lib/contractsDb";
 import { formatDateFr, todayIso } from "@/lib/projects";
 import { formatEuros } from "@/lib/users";
@@ -24,23 +25,25 @@ import type { UserProfile } from "@/types/user";
 
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
 
-function CloseModal({ i, c, onSubmit, onClose }: { i: Intervention; c: Contract; onSubmit: (notes: string) => Promise<void>; onClose: () => void }) {
-  const [notes, setNotes] = useState("");
+function ReportModal({ title, intro, submitLabel, initial, onSubmit, onClose }: {
+  title: string; intro: string; submitLabel: string; initial: string; onSubmit: (notes: string) => Promise<void>; onClose: () => void;
+}) {
+  const [notes, setNotes] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function go(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    try { await onSubmit(notes); onClose(); } catch { setError("Clôture refusée ou impossible."); setBusy(false); }
+    try { await onSubmit(notes); onClose(); } catch { setError("Enregistrement refusé ou impossible."); setBusy(false); }
   }
   return (
-    <Modal title={`Clôturer — ${c.equipment}`} onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form onSubmit={go} className="space-y-3">
-        <p className="text-sm text-slate-500">Intervention prévue le {formatDateFr(i.plannedDate)}. La prochaine sera planifiée automatiquement.</p>
+        <p className="text-sm text-slate-500">{intro}</p>
         <label className="block space-y-1 text-sm"><span>Rapport d'intervention</span>
           <textarea className={input} rows={4} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-        <button disabled={busy} className="w-full rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-white disabled:opacity-60">Clôturer l'intervention</button>
+        <button disabled={busy} className="w-full rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-white disabled:opacity-60">{submitLabel}</button>
       </form>
     </Modal>
   );
@@ -60,6 +63,8 @@ export default function MaintenancePage() {
   const [tab, setTab] = useState<"todo" | "contracts">("todo");
   const [editing, setEditing] = useState<Contract | "new" | null>(null);
   const [closing, setClosing] = useState<Intervention | null>(null);
+  const [fixing, setFixing] = useState<Intervention | null>(null);
+  const [view, setView] = useState<"planned" | "done">("planned");
   const [showArchived, setShowArchived] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +83,8 @@ export default function MaintenancePage() {
   if (!profile) return null;
   const today = todayIso();
   const todo = plannedList(interventions).filter((i) => byId.has(i.contractId));
+  const done = interventions.filter((i) => i.status === "done" && byId.has(i.contractId))
+    .sort((a, b) => (b.doneAt || b.plannedDate).localeCompare(a.doneAt || a.plannedDate));
   const shown = contracts.filter((c) => showArchived || !c.archived);
 
   async function run(a: () => Promise<void>) {
@@ -113,9 +120,34 @@ export default function MaintenancePage() {
       {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
       {(!staff || tab === "todo") && (
-        <section aria-label="Interventions à faire" className="space-y-2">
-          {todo.length === 0 && <p className="text-sm text-slate-500">{staff ? "Aucune intervention prévue." : "Aucune intervention ne vous est affectée."}</p>}
-          {todo.map((i) => {
+        <section aria-label="Interventions" className="space-y-2">
+          <div role="group" aria-label="Type d'interventions" className="flex gap-2">
+            {([["planned", `À faire (${todo.length})`], ["done", `Réalisées (${done.length})`]] as const).map(([k, label]) => (
+              <button key={k} aria-pressed={view === k} onClick={() => setView(k)}
+                className={`rounded-full border px-3 py-1 text-sm ${view === k ? "border-brand-600 bg-brand-600/10 font-medium" : "border-slate-300 dark:border-slate-700"}`}>{label}</button>
+            ))}
+          </div>
+          {view === "done" && done.length === 0 && <p className="text-sm text-slate-500">Aucune intervention réalisée.</p>}
+          {view === "done" && done.map((i) => {
+            const c = byId.get(i.contractId)!;
+            const successorDone = interventions.some((x) => x.previousId === i.id && x.status === "done");
+            return (
+              <div key={i.id} className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">
+                <p className="break-words font-medium">{c.equipment} <span className="text-slate-500">— {c.clientName}</span></p>
+                <p className="text-slate-500">Prévue le {formatDateFr(i.plannedDate)} · réalisée le {formatDateFr(i.doneAt)}{c.technicianName ? ` · ${c.technicianName}` : ""}</p>
+                <p className="whitespace-pre-wrap break-words">{i.reportNotes || <span className="text-slate-500">Aucun rapport.</span>}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => setFixing(i)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 dark:border-slate-700"><Pencil size={14} aria-hidden /> Modifier le rapport</button>
+                  {staff && !successorDone && (
+                    <button onClick={() => window.confirm("Rouvrir cette intervention ? La suivante, si elle n'est pas encore traitée, sera annulée.") && run(() => reopenIntervention(i))}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 dark:border-slate-700"><Undo2 size={14} aria-hidden /> Rouvrir</button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {view === "planned" && todo.length === 0 && <p className="text-sm text-slate-500">{staff ? "Aucune intervention prévue." : "Aucune intervention ne vous est affectée."}</p>}
+          {view === "planned" && todo.map((i) => {
             const c = byId.get(i.contractId)!;
             return (
               <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
@@ -162,18 +194,18 @@ export default function MaintenancePage() {
                       <p className="font-medium">Tarifs et échéances (TTC)</p>
                       {!fin || fin.annualPrice === 0 ? <p className="text-slate-500">Aucun tarif saisi. Utilisez « Modifier ».</p> : (
                         <>
-                          <p>Prix annuel : <strong>{formatEuros(fin.annualPrice)}</strong></p>
+                          <p>Prix annuel : <strong><Amount>{formatEuros(fin.annualPrice)}</Amount></strong></p>
                           <ul className="space-y-1">
                             {fin.schedule.map((s, idx) => (
-                              <li key={s.dueDate} className="flex items-center justify-between gap-2 rounded-lg bg-slate-100 px-3 py-1.5 dark:bg-slate-800">
-                                <span>{formatDateFr(s.dueDate)} · {formatEuros(s.amount)}</span>
+                              <li key={s.dueDate} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg bg-slate-100 px-3 py-1.5 dark:bg-slate-800">
+                                <span>{formatDateFr(s.dueDate)} · <Amount>{formatEuros(s.amount)}</Amount></span>
                                 {s.paidAt ? <span className="text-emerald-700 dark:text-emerald-400">Encaissée le {formatDateFr(s.paidAt)}</span>
                                   : <button aria-label={`Encaisser l'échéance du ${formatDateFr(s.dueDate)}`} onClick={() => run(() => markInstallmentPaid(c, fin, idx, uid))}
                                       className="rounded-lg border border-slate-300 px-2 py-1 dark:border-slate-700">Encaisser</button>}
                               </li>
                             ))}
                           </ul>
-                          {sum && <p>Encaissé : {formatEuros(sum.paid)} · <strong>Reste : {formatEuros(sum.remaining)}</strong></p>}
+                          {sum && <p>Encaissé : <Amount>{formatEuros(sum.paid)}</Amount> · <strong>Reste : <Amount>{formatEuros(sum.remaining)}</Amount></strong></p>}
                         </>
                       )}
                     </div>
@@ -202,11 +234,17 @@ export default function MaintenancePage() {
           onSave={(d, f) => (editing === "new" ? createContract(d, f, uid) : updateContract(editing, d, f))} />
       )}
       {closing && byId.get(closing.contractId) && (
-        <CloseModal i={closing} c={byId.get(closing.contractId)!} onClose={() => setClosing(null)}
+        <ReportModal title={`Clôturer — ${byId.get(closing.contractId)!.equipment}`} submitLabel="Clôturer l'intervention" initial=""
+          intro={`Intervention prévue le ${formatDateFr(closing.plannedDate)}. La prochaine sera planifiée automatiquement.`} onClose={() => setClosing(null)}
           onSubmit={async (notes) => {
             const next = await completeIntervention(closing, byId.get(closing.contractId)!, notes, uid);
             setNotice(next ? `Intervention clôturée. Prochaine intervention planifiée le ${formatDateFr(next)}.` : "Intervention clôturée (contrat terminé : pas de suivante).");
           }} />
+      )}
+      {fixing && byId.get(fixing.contractId) && (
+        <ReportModal title={`Rapport — ${byId.get(fixing.contractId)!.equipment}`} submitLabel="Enregistrer le rapport" initial={fixing.reportNotes}
+          intro={`Intervention du ${formatDateFr(fixing.plannedDate)}, réalisée le ${formatDateFr(fixing.doneAt)}.`} onClose={() => setFixing(null)}
+          onSubmit={(notes) => updateInterventionReport(fixing, notes)} />
       )}
     </div>
   );

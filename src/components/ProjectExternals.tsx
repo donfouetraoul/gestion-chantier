@@ -58,7 +58,7 @@ export function ProjectExternals({ projectId, lines, uid }: { projectId: string;
           <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-100 px-3 py-2 dark:bg-slate-800">
             <span className="min-w-0"><strong>{l.externalName}</strong> <span className="text-slate-500">({KIND_LABELS[l.kind]}{l.label ? ` · ${l.label}` : ""})</span></span>
             <span className="flex items-center gap-2">
-              <span>{formatEuros(l.amount)}</span>
+              <span className="whitespace-nowrap tabular-nums">{formatEuros(l.amount)}</span>
               <label className="flex items-center gap-1"><input type="checkbox" checked={l.paid} aria-label={`Payé : ${l.externalName}`} onChange={(e) => run(() => updateLine(l, { paid: e.target.checked }))} /> payé</label>
               <button aria-label={`Retirer ${l.externalName}`} onClick={() => window.confirm(`Retirer ${l.externalName} de ce projet ?`) && run(() => deleteLine(l.id))}><Trash2 size={16} aria-hidden /></button>
             </span>

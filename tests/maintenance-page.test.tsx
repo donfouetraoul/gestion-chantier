@@ -4,13 +4,13 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 const h = vi.hoisted(() => ({
   role: "admin" as string,
   completeIntervention: vi.fn(async () => "2027-12-15"), createContract: vi.fn(async () => {}), markInstallmentPaid: vi.fn(async () => {}),
-  updateContract: vi.fn(async () => {}), setContractStatus: vi.fn(async () => {}), cancelIntervention: vi.fn(async () => {}), deleteContract: vi.fn(async () => {}),
+  updateContract: vi.fn(async () => {}), reopenIntervention: vi.fn(async () => {}), updateInterventionReport: vi.fn(async () => {}), setContractStatus: vi.fn(async () => {}), cancelIntervention: vi.fn(async () => {}), deleteContract: vi.fn(async () => {}),
   cb: {} as Record<string, (d: unknown) => void>,
 }));
 
 vi.mock("@/lib/contractsDb", () => ({
   completeIntervention: h.completeIntervention, createContract: h.createContract, markInstallmentPaid: h.markInstallmentPaid,
-  updateContract: h.updateContract, setContractStatus: h.setContractStatus, cancelIntervention: h.cancelIntervention, deleteContract: h.deleteContract,
+  updateContract: h.updateContract, reopenIntervention: h.reopenIntervention, updateInterventionReport: h.updateInterventionReport, setContractStatus: h.setContractStatus, cancelIntervention: h.cancelIntervention, deleteContract: h.deleteContract,
   watchContracts: (_s: boolean, _u: string, cb: (d: unknown) => void) => { h.cb.contracts = cb; return () => {}; },
   watchInterventions: (_s: boolean, _u: string, cb: (d: unknown) => void) => { h.cb.interventions = cb; return () => {}; },
   watchContractFinances: (cb: (d: unknown) => void) => { h.cb.finances = cb; return () => {}; },
@@ -62,9 +62,34 @@ describe("Page Entretien", () => {
     setup("admin");
     fireEvent.click(screen.getByRole("button", { name: "Contrats" }));
     fireEvent.click(screen.getByRole("button", { name: /^Chaudière/ }));
-    expect(screen.getByText("480,00 €", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getAllByText("480,00 €", { selector: "span" }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Encaisser l'échéance du 15\/12\/2026/ }));
     await waitFor(() => expect(h.markInstallmentPaid).toHaveBeenCalledWith(contract, fin, 0, "me"));
+  });
+
+  it("interventions réalisées : visibles, rapport modifiable, réouverture par le personnel", async () => {
+    setup("admin");
+    const done = { ...planned, id: "i0", status: "done", doneAt: "2026-12-01", plannedDate: "2026-11-30", reportNotes: "Filtre HS" };
+    push("interventions", [planned, done]);
+    expect(screen.queryByText("Filtre HS")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Réalisées \(1\)/ }));
+    expect(screen.getByText("Filtre HS")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Modifier le rapport/ }));
+    fireEvent.change(screen.getByLabelText("Rapport d'intervention"), { target: { value: "Filtre remplacé" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le rapport" }));
+    await waitFor(() => expect(h.updateInterventionReport).toHaveBeenCalledWith(done, "Filtre remplacé"));
+    await waitFor(() => expect(screen.queryByLabelText("Rapport d'intervention")).toBeNull());
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: /Rouvrir/ }));
+    await waitFor(() => expect(h.reopenIntervention).toHaveBeenCalledWith(done));
+  });
+
+  it("technicien : voit ses interventions réalisées et corrige le rapport, mais ne peut pas rouvrir", () => {
+    setup("worker");
+    push("interventions", [{ ...planned, id: "i0", status: "done", doneAt: "2026-12-01", reportNotes: "OK" }]);
+    fireEvent.click(screen.getByRole("button", { name: /Réalisées/ }));
+    expect(screen.getByRole("button", { name: /Modifier le rapport/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Rouvrir/ })).toBeNull();
   });
 
   it("encaissement refusé : message explicite sur les règles Firestore", async () => {
