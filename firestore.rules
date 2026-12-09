@@ -377,8 +377,48 @@ service cloud.firestore {
         && request.resource.data.date is string && request.resource.data.date.size() == 10
         && request.resource.data.get('label', '') is string && request.resource.data.get('label', '').size() <= 120;
     }
+    // Grand livre « Maintenance Application » : journal en ajout seulement (jamais modifié ni supprimé).
+    // Montants en centimes TTC ; positif = frais dus, négatif = annulation ou règlement.
+    //  - charge     : créée au passage du projet à « Facturé » ; la règle recalcule le montant à partir du projet,
+    //                 de ses montants et du pourcentage en vigueur (l'administrateur ne peut pas la falsifier) ;
+    //  - reversal   : annulation quand le projet n'est plus « Facturé » ;
+    //  - adjustment : recalcul décidé par le super admin ;
+    //  - payment    : règlement reçu, enregistré par le super admin.
     match /maintenanceLedger/{entryId} {
-      allow read, write: if isAdmin();
+      function ledgerBase() {
+        return request.resource.data.keys().hasOnly(['sourceType', 'sourceId', 'sourceName', 'kind', 'date', 'billedAmount', 'materialAmount', 'baseAmount', 'percent', 'amount', 'note', 'createdBy', 'createdAt'])
+          && request.resource.data.keys().hasAll(['sourceType', 'sourceId', 'kind', 'date', 'amount', 'createdBy', 'createdAt'])
+          && request.resource.data.sourceType in ['project', 'contract', 'account']
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.date is string && request.resource.data.date.size() == 10
+          && request.resource.data.amount is number
+          && request.resource.data.amount >= -100000000000 && request.resource.data.amount <= 100000000000
+          && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 300
+          && request.resource.data.get('sourceName', '') is string && request.resource.data.get('sourceName', '').size() <= 200;
+      }
+      function validProjectCharge() {
+        let d = request.resource.data;
+        let prj = /databases/$(database)/documents/projects/$(d.sourceId);
+        let fin = /databases/$(database)/documents/projectFinance/$(d.sourceId);
+        let set = /databases/$(database)/documents/settings/app;
+        return d.sourceType == 'project'
+          && getAfter(prj).data.status == 'invoiced'
+          && d.billedAmount == get(fin).data.billedAmount
+          && d.materialAmount == (getAfter(prj).data.materialIncluded == true ? get(fin).data.get('materialAmount', 0) : 0)
+          && d.baseAmount == d.billedAmount - d.materialAmount
+          && d.percent == (exists(set) ? get(set).data.get('maintenancePercent', 2) : 2)
+          && math.abs(d.amount - d.baseAmount * d.percent / 100) <= 0.5;
+      }
+      allow read: if isAdmin();
+      allow update, delete: if false;
+      allow create: if isAdmin() && ledgerBase() && (
+        (request.resource.data.kind == 'charge' && validProjectCharge())
+        || (request.resource.data.kind == 'reversal' && request.resource.data.sourceType == 'project'
+            && request.resource.data.amount <= 0
+            && getAfter(/databases/$(database)/documents/projects/$(request.resource.data.sourceId)).data.status != 'invoiced')
+        || (isSuperAdmin() && request.resource.data.kind == 'adjustment' && request.resource.data.sourceType in ['project', 'contract'])
+        || (isSuperAdmin() && request.resource.data.kind == 'payment' && request.resource.data.sourceType == 'account' && request.resource.data.amount < 0)
+      );
     }
 
     // ---------- Contrats d'entretien ----------
