@@ -69,3 +69,11 @@ describe("authErrorMessage Google", () => {
     expect(authErrorMessage("auth/unauthorized-domain")).toMatch(/Domaines autorisés/);
   });
 });
+
+describe("rôle super administrateur", () => {
+  const base = { email: "a@gmail.com", displayName: "Moi", active: true };
+  it("accepte « superadmin » exactement", () => expect(parseUserProfile("u", { ...base, role: "superadmin" })?.role).toBe("superadmin"));
+  it("refuse « Super Administrateur », majuscules ou espaces", () => {
+    for (const r of ["Super Administrateur", "SuperAdmin", "super admin", "superadmin "]) expect(parseUserProfile("u", { ...base, role: r })).toBeNull();
+  });
+});

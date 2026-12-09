@@ -151,7 +151,17 @@ service cloud.firestore {
           && request.resource.data.active is bool
           && (userId != uid() || (request.resource.data.role == resource.data.role && request.resource.data.active == true)))
         // Chacun peut modifier uniquement son nom/téléphone (jamais rôle, actif, e-mail).
-        || (isActive() && uid() == userId && onlyChanges(['displayName', 'phone', 'updatedAt']) && validContact());
+        || (isActive() && uid() == userId && onlyChanges(['displayName', 'phone', 'updatedAt']) && validContact())
+        // Réparation automatique : le propriétaire / Djince retrouvent leur rôle d'origine si leur profil a été
+        // modifié par erreur (rôle mal écrit, compte désactivé…). Uniquement avec SON e-mail vérifié, jamais un autre rôle.
+        || (signedIn() && uid() == userId
+            && ((isOwnerEmail() && request.resource.data.role == 'superadmin')
+                || (isBossEmail() && request.resource.data.role == 'admin'))
+            && request.resource.data.active == true
+            && request.resource.data.email == request.auth.token.email
+            && request.resource.data.keys().hasOnly(['email', 'displayName', 'role', 'active', 'phone', 'createdAt', 'updatedAt'])
+            && request.resource.data.keys().hasAll(['email', 'displayName', 'role', 'active'])
+            && request.resource.data.displayName is string && request.resource.data.displayName.size() > 0);
 
       allow delete: if false; // on désactive, on ne supprime pas (historique des affectations)
     }

@@ -477,3 +477,21 @@ describe("Phase 7 : écritures financières", () => {
     await assertFails(setDoc(doc(as("admin1"), "transactions/x"), { ...exp, type: "income", category: "material" }));
   });
 });
+
+describe("Réparation du profil propriétaire / Djince", () => {
+  const g = (uid: string, email: string) => env.authenticatedContext(uid, { email, email_verified: true }).firestore();
+  const seed = async (uid: string, email: string, role: string) =>
+    env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), `users/${uid}`), { email, displayName: "X", role, active: true }); });
+  it("le propriétaire au rôle illisible se remet super admin tout seul ; pas un autre rôle", async () => {
+    await seed("own", "donfouetplatini@gmail.com", "Super Administrateur");
+    const db = g("own", "donfouetplatini@gmail.com");
+    await assertFails(setDoc(doc(db, "users/own"), { email: "donfouetplatini@gmail.com", displayName: "X", role: "admin", active: true }));
+    await assertSucceeds(setDoc(doc(db, "users/own"), { email: "donfouetplatini@gmail.com", displayName: "X", role: "superadmin", active: true }));
+  });
+  it("Djince se remet administrateur ; un autre compte ne peut pas se promouvoir", async () => {
+    await seed("dj", "makendyfrance@gmail.com", "worker");
+    await assertSucceeds(setDoc(doc(g("dj", "makendyfrance@gmail.com"), "users/dj"), { email: "makendyfrance@gmail.com", displayName: "D", role: "admin", active: true }));
+    await seed("evil", "pirate@gmail.com", "worker");
+    await assertFails(setDoc(doc(g("evil", "pirate@gmail.com"), "users/evil"), { email: "pirate@gmail.com", displayName: "P", role: "admin", active: true }));
+  });
+});

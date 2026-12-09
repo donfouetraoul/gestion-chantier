@@ -11,7 +11,7 @@ export type AuthState =
   | { status: "unconfigured" }
   | { status: "signedOut" }
   /** Compte Firebase Auth existant mais sans profil `users/{uid}` valide (non provisionné). */
-  | { status: "noProfile"; user: User }
+  | { status: "noProfile"; user: User; invalidRole?: string }
   | { status: "inactive"; user: User; profile: UserProfile }
   | { status: "ready"; user: User; profile: UserProfile };
 
@@ -46,7 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         doc(db, "users", user.uid),
         (snap) => {
           const profile = snap.exists() ? parseUserProfile(user.uid, snap.data()) : null;
-          if (!profile) setState({ status: "noProfile", user });
+          // Profil présent mais illisible (rôle mal écrit…) : on garde la valeur pour l'afficher et aider à corriger.
+          if (!profile) setState({ status: "noProfile", user, ...(snap.exists() ? { invalidRole: String(snap.get("role") ?? "(vide)") } : {}) });
           else if (!profile.active) setState({ status: "inactive", user, profile });
           else setState({ status: "ready", user, profile });
         },

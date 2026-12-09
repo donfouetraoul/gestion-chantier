@@ -33,7 +33,7 @@ export function RequireAuth({ children }: { children: (profile: UserProfile) => 
         </Centered>
       );
     case "noProfile":
-      return <NoAccess user={state.user} onSignOut={signOut} />;
+      return <NoAccess user={state.user} onSignOut={signOut} invalidRole={state.invalidRole} />;
     case "inactive":
       return (
         <Centered>

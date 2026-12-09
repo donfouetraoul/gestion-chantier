@@ -41,6 +41,14 @@ describe("RequireAuth (intégration gardes d'accès)", () => {
     expect(screen.queryByText("secret")).toBeNull();
     unmount();
   });
+  it("profil au rôle mal écrit : affiche la valeur lue et les rôles possibles", async () => {
+    state = { status: "noProfile", user: { email: "x@gmail.com" } as never, invalidRole: "Super Administrateur" };
+    const { unmount } = render(<RequireAuth>{() => <p>secret</p>}</RequireAuth>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Super Administrateur");
+    expect(screen.getByRole("alert")).toHaveTextContent("superadmin");
+    expect(screen.queryByText("secret")).toBeNull();
+    unmount();
+  });
   it("bloque un compte désactivé", () => {
     state = { status: "inactive", user, profile: { ...profile("worker"), active: false } };
     render(<RequireAuth>{() => <p>secret</p>}</RequireAuth>);
