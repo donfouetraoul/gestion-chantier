@@ -17,6 +17,11 @@ export function watchProjectTasks(projectId: string, cb: (t: Task[]) => void): U
   return onSnapshot(q, (s) => cb(s.docs.map((d) => parseTask(d.id, d.data())).sort((a, b) => a.order - b.order)));
 }
 
+/** Personnel : toutes les tâches (tableau de bord). */
+export function watchAllTasks(cb: (t: Task[]) => void): Unsubscribe {
+  return onSnapshot(query(collection(getFirebase().db, "tasks")), (s) => cb(s.docs.map((d) => parseTask(d.id, d.data()))));
+}
+
 /** « Mes tâches » : la requête filtre sur assigneeIds, ce que les règles peuvent prouver pour un intervenant. */
 export function watchMyTasks(uid: string, cb: (t: Task[]) => void): Unsubscribe {
   const q = query(collection(getFirebase().db, "tasks"), where("assigneeIds", "array-contains", uid));
