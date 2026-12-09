@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Archive, ArchiveRestore, CalendarDays, Copy, MapPin, Package, Pencil, Plus, Search, Trash2, Users as UsersIcon } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ProjectForm } from "@/components/ProjectForm";
+import { changeProjectStatus } from "@/lib/ledgerDb";
 import { maintenanceBase } from "@/lib/maintenance";
 import { isAdminRole } from "@/lib/auth/rbac";
 import { ProjectExternals } from "@/components/ProjectExternals";
@@ -16,7 +17,7 @@ import { watchUsers } from "@/lib/access";
 import { watchClients } from "@/lib/clientsDb";
 import { formatAddress, mapsLink, type Client } from "@/lib/clients";
 import {
-  deleteProject, duplicateProject, saveProject, setProjectArchived, updateProjectStatus, watchFinances, watchProjects,
+  deleteProject, duplicateProject, saveProject, setProjectArchived, watchFinances, watchProjects,
 } from "@/lib/projectsDb";
 import {
   STATUSES, STATUS_LABELS, STATUS_STYLES, allowedTransitions, applyStatusChange, emptyProject, filterProjects, financeSummary,
@@ -182,7 +183,7 @@ export default function ProjectsPage() {
             ) : undefined}
           >
             <Details p={p} users={users} finance={finances[p.id]} role={role} uid={uid} me={state.status === "ready" ? state.profile.displayName : ""}
-              onStatus={(to) => run(() => updateProjectStatus(p.id, applyStatusChange(p, to, todayIso())))} />
+              onStatus={(to) => run(() => changeProjectStatus(p, applyStatusChange(p, to, todayIso()), uid))} />
           </Accordion>
         ))}
         {shown.length === 0 && (

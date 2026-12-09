@@ -495,3 +495,63 @@ describe("Réparation du profil propriétaire / Djince", () => {
     await assertFails(setDoc(doc(g("evil", "pirate@gmail.com"), "users/evil"), { email: "pirate@gmail.com", displayName: "P", role: "admin", active: true }));
   });
 });
+
+describe("Phase 8 : grand livre Maintenance Application", () => {
+  const seedProject = async (status: string) => env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "projects/pi"), { name: "Villa", status, materialIncluded: true, memberIds: [] });
+    await setDoc(doc(db, "projectFinance/pi"), { billedAmount: 1000000, depositAmount: 0, materialAmount: 300000, installments: [] });
+    await setDoc(doc(db, "settings/app"), { maintenancePercent: 2 });
+    await setDoc(doc(db, "users/super1"), { email: "s@x.fr", displayName: "S", role: "superadmin", active: true });
+  });
+  const charge = { sourceType: "project", sourceId: "pi", sourceName: "Villa", kind: "charge", date: "2026-12-09", billedAmount: 1000000, materialAmount: 300000, baseAmount: 700000, percent: 2, amount: 14000, note: "", createdBy: "admin1", createdAt: new Date() };
+
+  it("charge valide (TTC − matériel) × taux, projet facturé : acceptée", async () => {
+    await seedProject("invoiced");
+    await assertSucceeds(setDoc(doc(as("admin1"), "maintenanceLedger/c1"), charge));
+  });
+  it("charge falsifiée (montant, taux, base, TTC) : refusée", async () => {
+    await seedProject("invoiced");
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/c2"), { ...charge, amount: 100 }));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/c3"), { ...charge, percent: 1, amount: 7000 }));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/c4"), { ...charge, materialAmount: 0, baseAmount: 1000000, amount: 20000 }));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/c5"), { ...charge, billedAmount: 500000, baseAmount: 200000, amount: 4000 }));
+  });
+  it("charge refusée si le projet n'est pas « Facturé »", async () => {
+    await seedProject("done");
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/c6"), charge));
+  });
+  it("journal en ajout seulement : ni modification ni suppression, même par le super admin", async () => {
+    await seedProject("invoiced");
+    await assertSucceeds(setDoc(doc(as("admin1"), "maintenanceLedger/c7"), charge));
+    await assertFails(updateDoc(doc(as("admin1"), "maintenanceLedger/c7"), { amount: 0 }));
+    await assertFails(deleteDoc(doc(as("admin1"), "maintenanceLedger/c7")));
+    await assertFails(updateDoc(doc(as("super1"), "maintenanceLedger/c7"), { amount: 0 }));
+    await assertFails(deleteDoc(doc(as("super1"), "maintenanceLedger/c7")));
+  });
+  it("chef de chantier et intervenant : aucun accès", async () => {
+    await seedProject("invoiced");
+    await assertFails(setDoc(doc(as("mgr1"), "maintenanceLedger/c8"), { ...charge, createdBy: "mgr1" }));
+    await assertFails(getDocs(collection(as("mgr1"), "maintenanceLedger")));
+    await assertFails(getDocs(collection(as("w1"), "maintenanceLedger")));
+    await assertSucceeds(getDocs(collection(as("admin1"), "maintenanceLedger")));
+  });
+  it("règlement et recalcul : super admin seulement", async () => {
+    await seedProject("invoiced");
+    const pay = { sourceType: "account", sourceId: "maintenance", sourceName: "Maintenance Application", kind: "payment", date: "2026-12-09", amount: -5000, note: "", createdBy: "super1", createdAt: new Date() };
+    await assertSucceeds(setDoc(doc(as("super1"), "maintenanceLedger/p1"), pay));
+    await assertFails(setDoc(doc(as("super1"), "maintenanceLedger/p2"), { ...pay, amount: 5000 }));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/p3"), { ...pay, createdBy: "admin1" }));
+    const adj = { ...charge, kind: "adjustment", amount: 2000, createdBy: "super1" };
+    await assertSucceeds(setDoc(doc(as("super1"), "maintenanceLedger/a1"), adj));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/a2"), { ...adj, createdBy: "admin1" }));
+  });
+  it("annulation : seulement si le projet n'est plus « Facturé », montant négatif", async () => {
+    const rev = { sourceType: "project", sourceId: "pi", sourceName: "Villa", kind: "reversal", date: "2026-12-09", billedAmount: 0, materialAmount: 0, baseAmount: 0, percent: 0, amount: -14000, note: "", createdBy: "admin1", createdAt: new Date() };
+    await seedProject("invoiced");
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/r1"), rev));
+    await seedProject("done");
+    await assertSucceeds(setDoc(doc(as("admin1"), "maintenanceLedger/r2"), rev));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/r3"), { ...rev, amount: 14000 }));
+  });
+});

@@ -63,10 +63,6 @@ export async function saveProject(
   await batch.commit();
 }
 
-export async function updateProjectStatus(id: string, patch: Pick<ProjectData, "status" | "startDate" | "actualEndDate">): Promise<void> {
-  await updateDoc(doc(getFirebase().db, "projects", id), { ...patch, updatedAt: serverTimestamp() });
-}
-
 export async function setProjectArchived(id: string, archived: boolean): Promise<void> {
   await updateDoc(doc(getFirebase().db, "projects", id), { archived, updatedAt: serverTimestamp() });
 }

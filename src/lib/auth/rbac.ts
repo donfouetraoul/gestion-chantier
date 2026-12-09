@@ -71,13 +71,13 @@ export function can(role: Role | null | undefined, permission: Permission): bool
 export interface NavItem {
   href: string;
   label: string;
-  icon: "dashboard" | "clients" | "projects" | "tasks" | "externals" | "maintenance" | "finance" | "users" | "settings";
+  icon: "dashboard" | "clients" | "projects" | "tasks" | "externals" | "fees" | "maintenance" | "finance" | "users" | "settings";
   roles: readonly Role[];
   /** Phase de livraison ; tant que la phase n'est pas livrée, l'entrée est grisée. */
   phase: number;
 }
 
-export const CURRENT_PHASE = 7;
+export const CURRENT_PHASE = 8;
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/dashboard", label: "Tableau de bord", icon: "dashboard", roles: ["superadmin", "admin", "manager", "worker"], phase: 1 },
@@ -87,6 +87,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/clients", label: "Clients", icon: "clients", roles: ["superadmin", "admin", "manager"], phase: 3 },
   { href: "/maintenance", label: "Entretien", icon: "maintenance", roles: ["superadmin", "admin", "manager", "worker"], phase: 9 },
   { href: "/finance", label: "Finances", icon: "finance", roles: ["superadmin", "admin"], phase: 7 },
+  { href: "/fees", label: "Frais appli", icon: "fees", roles: ["superadmin", "admin"], phase: 8 },
   { href: "/users", label: "Accès", icon: "users", roles: ["superadmin", "admin"], phase: 1 },
   { href: "/settings", label: "Paramètres", icon: "settings", roles: ["superadmin"], phase: 8 },
 ];

@@ -9,11 +9,12 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/projectsDb", () => ({
-  saveProject: h.saveProject, updateProjectStatus: h.updateProjectStatus, setProjectArchived: h.setProjectArchived,
+  saveProject: h.saveProject, setProjectArchived: h.setProjectArchived,
   duplicateProject: h.duplicateProject, deleteProject: h.deleteProject,
   watchProjects: (_r: string, _u: string, cb: (d: unknown) => void) => { h.cb.projects = cb; return () => {}; },
   watchFinances: (cb: (d: unknown) => void) => { h.cb.finances = cb; return () => {}; },
 }));
+vi.mock("@/lib/ledgerDb", () => ({ changeProjectStatus: h.updateProjectStatus }));
 vi.mock("@/lib/roomsDb", () => ({
   watchRooms: (_id: string, cb: (d: unknown) => void) => { cb([]); return () => {}; },
   addRooms: vi.fn(), updateRoom: vi.fn(), setRoomArchived: vi.fn(), deleteRoom: vi.fn(), duplicateRoom: vi.fn(), fetchRooms: vi.fn(),
@@ -132,8 +133,8 @@ describe("Page Projets (intégration)", () => {
     setup("manager", [proj("1", "Villa", { status: "planned" })]);
     fireEvent.click(screen.getByRole("button", { name: /^Villa/ }));
     fireEvent.click(screen.getByRole("button", { name: /→ En cours/ }));
-    const [id, patch] = h.updateProjectStatus.mock.calls[0] as unknown as [string, Record<string, string>];
-    expect(id).toBe("1");
+    const [project, patch] = h.updateProjectStatus.mock.calls[0] as unknown as [{ id: string }, Record<string, string>];
+    expect(project.id).toBe("1");
     expect(patch.status).toBe("in_progress");
     expect(patch.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
