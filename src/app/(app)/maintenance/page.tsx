@@ -82,7 +82,12 @@ export default function MaintenancePage() {
 
   async function run(a: () => Promise<void>) {
     setError(null);
-    try { await a(); } catch { setError("Action refusée ou impossible."); }
+    try { await a(); } catch (e) {
+      const code = typeof (e as { code?: unknown })?.code === "string" ? (e as { code: string }).code : "";
+      setError(code === "permission-denied"
+        ? "Action refusée par Firebase (permission-denied). Vérifiez que les dernières règles Firestore ont bien été publiées."
+        : `Action impossible${code ? ` (${code})` : ""}. Réessayez.`);
+    }
   }
   async function remove(c: Contract) {
     if (window.confirm(`Supprimer le contrat « ${c.equipment} » et son historique ?`)) await run(() => deleteContract(c));

@@ -67,6 +67,15 @@ describe("Page Entretien", () => {
     await waitFor(() => expect(h.markInstallmentPaid).toHaveBeenCalledWith(contract, fin, 0, "me"));
   });
 
+  it("encaissement refusé : message explicite sur les règles Firestore", async () => {
+    h.markInstallmentPaid.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "permission-denied" }));
+    setup("admin");
+    fireEvent.click(screen.getByRole("button", { name: "Contrats" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Chaudière/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Encaisser l'échéance/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/permission-denied.*règles Firestore/);
+  });
+
   it("chef de chantier : aucun montant", () => {
     setup("manager");
     fireEvent.click(screen.getByRole("button", { name: "Contrats" }));
