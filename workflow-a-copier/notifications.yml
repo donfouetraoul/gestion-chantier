@@ -1,0 +1,31 @@
+name: Rappels par e-mail (quotidien)
+
+on:
+  schedule:
+    - cron: "0 6 * * *"   # tous les jours à 06:00 UTC (07:00 ou 08:00 à Paris)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simulation (aucun e-mail envoyé) : 1 = oui, 0 = non"
+        default: "1"
+
+jobs:
+  rappels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer le job (dossier séparé de l'application)
+        working-directory: scripts/notifier
+        run: npm install --no-audit --no-fund
+      - name: Envoyer les rappels
+        working-directory: scripts/notifier
+        run: npx tsx run.ts
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          APP_URL: https://donfouetraoul.github.io/gestion-chantier
+          DRY_RUN: ${{ github.event.inputs.dry_run }}

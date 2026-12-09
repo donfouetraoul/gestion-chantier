@@ -5,6 +5,7 @@ import { type ReactNode } from "react";
 import { BarChart3, Building2, Contact, Euro, HardHat, ListChecks, LogOut, Receipt, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { InstallButton } from "./InstallButton";
+import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "./ThemeToggle";
 import { CURRENT_PHASE, ROLE_LABELS, navForRole, type NavItem } from "@/lib/auth/rbac";
 import type { UserProfile } from "@/types/user";
@@ -71,6 +72,7 @@ export function AppShell({ profile, children }: { profile: UserProfile; children
           </Link>
           <div className="flex items-center gap-2">
             <InstallButton short />
+            <NotificationBell profile={profile} />
             <ThemeToggle />
             <button
               onClick={signOut}

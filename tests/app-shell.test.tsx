@@ -6,6 +6,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...r }: { href: string
 vi.mock("@/components/AuthProvider", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
 vi.mock("@/components/InstallButton", () => ({ InstallButton: () => null }));
 vi.mock("@/components/ThemeToggle", () => ({ ThemeToggle: () => null }));
+vi.mock("@/components/NotificationBell", () => ({ NotificationBell: () => null }));
 
 import { AppShell } from "@/components/AppShell";
 
