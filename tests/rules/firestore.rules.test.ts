@@ -452,3 +452,28 @@ describe("Phase 6b : super admin, administrateur (Djince), équipe externe", () 
     await assertSucceeds(setDoc(doc(as("mgr1"), "tasks/ext1"), task));
   });
 });
+
+describe("Phase 7 : écritures financières", () => {
+  const exp = { projectId: "p1", type: "expense", category: "material", amount: 120050, date: "2026-12-01", label: "Câbles", createdBy: "admin1" };
+  it("l'administrateur crée une dépense valide ; chef de chantier et intervenant n'y ont aucun accès", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "transactions/t1"), exp));
+    await assertSucceeds(getDoc(doc(as("admin1"), "transactions/t1")));
+    await assertFails(getDoc(doc(as("mgr1"), "transactions/t1")));
+    await assertFails(setDoc(doc(as("mgr1"), "transactions/t2"), exp));
+    await assertFails(getDoc(doc(as("w1"), "transactions/t1")));
+    await assertFails(setDoc(doc(as("w1"), "transactions/t3"), exp));
+  });
+  it("dépense générale (projectId vide) permise ; revenu sans projet refusé", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "transactions/g1"), { ...exp, projectId: "" }));
+    await assertFails(setDoc(doc(as("admin1"), "transactions/g2"), { ...exp, projectId: "", type: "income", category: "payment" }));
+    await assertSucceeds(setDoc(doc(as("admin1"), "transactions/i1"), { ...exp, type: "income", category: "payment" }));
+  });
+  it("refuse montant nul/négatif, catégorie inconnue, type inconnu, champ inconnu, catégorie incohérente", async () => {
+    await assertFails(setDoc(doc(as("admin1"), "transactions/x"), { ...exp, amount: 0 }));
+    await assertFails(setDoc(doc(as("admin1"), "transactions/x"), { ...exp, amount: -5 }));
+    await assertFails(setDoc(doc(as("admin1"), "transactions/x"), { ...exp, category: "cadeau" }));
+    await assertFails(setDoc(doc(as("admin1"), "transactions/x"), { ...exp, type: "transfer" }));
+    await assertFails(setDoc(doc(as("admin1"), "transactions/x"), { ...exp, extra: 1 }));
+    await assertFails(setDoc(doc(as("admin1"), "transactions/x"), { ...exp, type: "income", category: "material" }));
+  });
+});

@@ -55,6 +55,11 @@ export function watchProjectLines(projectId: string, cb: (l: ProjectExternalLine
   return onSnapshot(q, (s) => cb(s.docs.map((d) => parseLine(d.id, d.data())).sort((a, b) => a.externalName.localeCompare(b.externalName, "fr"))));
 }
 
+/** Toutes les lignes de rémunération (écran Finances, administrateur). */
+export function watchAllLines(cb: (l: ProjectExternalLine[]) => void): Unsubscribe {
+  return onSnapshot(query(collection(getFirebase().db, "projectExternals")), (s) => cb(s.docs.map((d) => parseLine(d.id, d.data()))));
+}
+
 export async function addLine(projectId: string, e: Pick<External, "id" | "name" | "kind">, label: string, amount: number, uid: string): Promise<void> {
   await addDoc(collection(getFirebase().db, "projectExternals"), {
     projectId, externalId: e.id, externalName: e.name, kind: e.kind, label: label.trim(), amount, paid: false,

@@ -8,6 +8,7 @@ import {
 } from "@/lib/projects";
 import type { Role } from "@/types/user";
 import { fetchRooms } from "@/lib/roomsDb";
+import { deleteProjectTransactions } from "@/lib/financeDb";
 import { deleteProjectLines } from "@/lib/externalsDb";
 import { deleteTasksCascade, fetchTasks } from "@/lib/taskData";
 
@@ -106,6 +107,7 @@ export async function deleteProject(id: string): Promise<void> {
   const rooms = await fetchRooms(id);
   await deleteTasksCascade(await fetchTasks(id));
   await deleteProjectLines(id).catch(() => undefined); // réservé à l'administrateur
+  await deleteProjectTransactions(id).catch(() => undefined);
   const batch = writeBatch(db);
   rooms.forEach((r) => batch.delete(doc(db, "rooms", r.id)));
   batch.delete(doc(db, "projects", id));

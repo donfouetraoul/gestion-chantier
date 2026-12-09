@@ -352,8 +352,20 @@ service cloud.firestore {
     }
 
     // ---------- Finances (ADMIN uniquement) ----------
+    // Revenus et dépenses TTC (centimes). projectId vide = dépense générale (hors projet).
     match /transactions/{txId} {
-      allow read, write: if isAdmin();
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['projectId', 'type', 'category', 'amount', 'date', 'label', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.projectId is string
+        && request.resource.data.type in ['income', 'expense']
+        && request.resource.data.category in ['material', 'labor', 'transport', 'tools', 'other', 'payment']
+        && (request.resource.data.type == 'expense' || request.resource.data.category in ['payment', 'other'])
+        && (request.resource.data.type == 'expense' || request.resource.data.projectId.size() > 0)
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0 && request.resource.data.amount <= 100000000000
+        && request.resource.data.date is string && request.resource.data.date.size() == 10
+        && request.resource.data.get('label', '') is string && request.resource.data.get('label', '').size() <= 120;
     }
     match /maintenanceLedger/{entryId} {
       allow read, write: if isAdmin();
