@@ -5,6 +5,7 @@ import { type ReactNode } from "react";
 import { BarChart3, Building2, Contact, Euro, HardHat, ListChecks, LogOut, Receipt, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { InstallButton } from "./InstallButton";
+import { NetworkStatus } from "./NetworkStatus";
 import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "./ThemeToggle";
 import { CURRENT_PHASE, ROLE_LABELS, navForRole, type NavItem } from "@/lib/auth/rbac";
@@ -83,6 +84,7 @@ export function AppShell({ profile, children }: { profile: UserProfile; children
             </button>
           </div>
         </header>
+        <NetworkStatus />
         <main className="mx-auto w-full max-w-5xl flex-1 p-4 md:p-6">{children}</main>
       </div>
 
