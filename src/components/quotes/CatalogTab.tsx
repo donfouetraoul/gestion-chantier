@@ -16,6 +16,7 @@ export function CatalogTab({ uid }: { uid: string }) {
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<Equipment | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => watchEquipment(setItems), []);
   const shown = useMemo(() => filterEquipment(items ?? [], { query, category, showArchived }), [items, query, category, showArchived]);
@@ -23,6 +24,14 @@ export function CatalogTab({ uid }: { uid: string }) {
   async function run(action: () => Promise<void>) {
     setError(null);
     try { await action(); } catch { setError("Action refusée ou impossible."); }
+  }
+
+  async function seed() {
+    setError(null); setNotice(null);
+    try {
+      const n = await seedEquipment(uid, items ?? []);
+      setNotice(n === 0 ? "La liste de départ est déjà entièrement au catalogue." : `${n} équipement${n > 1 ? "s" : ""} ajouté${n > 1 ? "s" : ""} (prix à saisir).`);
+    } catch { setError("Action refusée ou impossible."); }
   }
 
   const groups = useMemo(() => {
@@ -55,14 +64,21 @@ export function CatalogTab({ uid }: { uid: string }) {
       </div>
 
       {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>}
+
+      {items && items.length > 0 && (
+        <div className="text-right">
+          <button onClick={seed} className="text-sm text-brand-700 underline dark:text-orange-400">Ajouter la liste de départ (sans doublon)</button>
+        </div>
+      )}
 
       {items && items.length === 0 && (
         <div className="space-y-3 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm dark:border-slate-700">
           <p className="text-slate-500">Le catalogue est vide.</p>
-          <button onClick={() => run(() => seedEquipment(uid))} className="rounded-lg border border-brand-600 px-4 py-2 font-medium text-brand-700 dark:text-orange-400">
+          <button onClick={seed} className="rounded-lg border border-brand-600 px-4 py-2 font-medium text-brand-700 dark:text-orange-400">
             Ajouter une liste de départ
           </button>
-          <p className="text-xs text-slate-500">Prises et interrupteurs Legrand, tableau, câbles, pompe à chaleur… Les prix sont à 0 : à renseigner.</p>
+          <p className="text-xs text-slate-500">Environ 225 équipements (électricité, câbles, éclairage, plomberie, chauffage et climatisation, ventilation, sécurité, divers). Prix à 0 : à renseigner.</p>
         </div>
       )}
 

@@ -3,7 +3,7 @@ import {
   type DocumentData, type Unsubscribe,
 } from "firebase/firestore";
 import { getFirebase } from "@/lib/firebase/client";
-import { normalizeEquipment, STARTER_EQUIPMENT, type Equipment, type EquipmentData } from "@/lib/catalog";
+import { missingStarter, normalizeEquipment, type Equipment, type EquipmentData } from "@/lib/catalog";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -36,13 +36,18 @@ export async function deleteEquipment(id: string): Promise<void> {
   await deleteDoc(doc(getFirebase().db, "equipmentCatalog", id));
 }
 
-export async function seedEquipment(uid: string): Promise<void> {
+/** Ajoute la liste de départ sans doublon ; renvoie le nombre d'équipements ajoutés. */
+export async function seedEquipment(uid: string, existing: Pick<Equipment, "name" | "brand">[] = []): Promise<number> {
   const { db } = getFirebase();
-  const batch = writeBatch(db);
-  for (const e of STARTER_EQUIPMENT) {
-    batch.set(doc(collection(db, "equipmentCatalog")), {
-      ...normalizeEquipment(e), archived: false, createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-    });
+  const todo = missingStarter(existing);
+  for (let i = 0; i < todo.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const e of todo.slice(i, i + 400)) {
+      batch.set(doc(collection(db, "equipmentCatalog")), {
+        ...normalizeEquipment(e), archived: false, createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
   }
-  await batch.commit();
+  return todo.length;
 }
