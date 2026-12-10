@@ -5,6 +5,7 @@ import { Amount } from "@/components/ui/Amount";
 import { Modal } from "@/components/ui/Modal";
 import { filterEquipment, type Equipment } from "@/lib/catalog";
 import { watchEquipment } from "@/lib/catalogDb";
+import { dbErrorMessage } from "@/lib/dbErrors";
 import { formatEuros } from "@/lib/users";
 
 /** Choix d'un équipement du catalogue pour une pièce. Plusieurs ajouts possibles avant de fermer. */
@@ -12,7 +13,8 @@ export function EquipmentPicker({ title, onPick, onClose }: { title: string; onP
   const [items, setItems] = useState<Equipment[] | null>(null);
   const [query, setQuery] = useState("");
   const [added, setAdded] = useState<string | null>(null);
-  useEffect(() => watchEquipment(setItems), []);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => watchEquipment(setItems, (e) => setError(dbErrorMessage(e, "Lecture du catalogue"))), []);
   const shown = useMemo(() => filterEquipment(items ?? [], { query }), [items, query]);
 
   return (
@@ -22,7 +24,8 @@ export function EquipmentPicker({ title, onPick, onClose }: { title: string; onP
         <input aria-label="Rechercher dans le catalogue" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Prise, câble, split…"
           className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-base dark:border-slate-700 dark:bg-slate-900" />
       </label>
-      {items && items.length === 0 && <p className="text-sm text-slate-500">Le catalogue est vide. Ajoutez des équipements dans l'onglet « Catalogue ».</p>}
+      {error && <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {items && items.length === 0 && !error && <p className="text-sm text-slate-500">Le catalogue est vide. Ajoutez des équipements dans l'onglet « Catalogue ».</p>}
       <ul className="space-y-1.5">
         {shown.map((i) => (
           <li key={i.id}>

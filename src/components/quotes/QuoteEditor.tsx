@@ -1,14 +1,15 @@
 "use client";
 import { useMemo, useState } from "react";
-import { ArrowLeft, Plus, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Plus, Send, Trash2 } from "lucide-react";
 import { Amount } from "@/components/ui/Amount";
 import { EquipmentPicker } from "@/components/quotes/EquipmentPicker";
-import { MoneyInput, QtyInput } from "@/components/quotes/NumberInputs";
+import { MoneyInput, QtyField } from "@/components/quotes/NumberInputs";
 import { SendQuoteDialog } from "@/components/quotes/SendQuoteDialog";
 import {
   QUOTE_STATUS_LABELS, QUOTE_STATUSES, emptySection, equipmentTotal, freeLine, isValidEmail, labourTotal, lineFromEquipment, lineTotal,
   quoteTotal, sectionTotal, validateQuote, withTotal, type Quote, type QuoteDraft, type QuoteLine, type QuoteSection, type QuoteStatus,
 } from "@/lib/quotes";
+import { dbErrorMessage } from "@/lib/dbErrors";
 import { formatEuros } from "@/lib/users";
 
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-900";
@@ -24,6 +25,7 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
 }) {
   const [q, setQ] = useState<QuoteDraft>(initial);
   const [savedId, setSavedId] = useState<string | null>(id);
+  const [openId, setOpenId] = useState<string | null>(initial.sections[0]?.id ?? null); // une seule pièce ouverte à la fois
   const [picker, setPicker] = useState<string | null>(null); // id de section
   const [sending, setSending] = useState<Quote | null>(null);
   const [errors, setErrors] = useState<ReturnType<typeof validateQuote>>({});
@@ -47,8 +49,8 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
       setSavedId(nid);
       setBusy(false);
       return nid;
-    } catch {
-      setFail("Enregistrement impossible (droits ou connexion). Réessayez.");
+    } catch (e) {
+      setFail(dbErrorMessage(e, "Enregistrement"));
       setBusy(false);
       return null;
     }
@@ -67,6 +69,10 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
       <button onClick={onBack} className="inline-flex items-center gap-1 text-sm text-slate-600 dark:text-slate-300"><ArrowLeft size={16} aria-hidden /> Retour aux devis</button>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Devis {q.number}</h1>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={saveAndClose} className="rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-60">Enregistrer</button>
+          <button type="button" disabled={busy} onClick={saveAndSend} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-60"><Send size={16} aria-hidden /> Envoyer le devis</button>
+        </div>
         <select aria-label="Statut du devis" value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value as QuoteStatus })} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
           {QUOTE_STATUSES.map((s) => <option key={s} value={s}>{QUOTE_STATUS_LABELS[s]}</option>)}
         </select>
@@ -96,7 +102,14 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
       {errors.lines && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errors.lines}</p>}
 
       {q.sections.map((s) => (
-        <section key={s.id} aria-label={s.label || "Pièce"} className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+        <section key={s.id} aria-label={s.label || "Pièce"} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+          <button type="button" aria-expanded={openId === s.id} onClick={() => setOpenId(openId === s.id ? null : s.id)}
+            className="flex w-full items-center gap-2 text-left">
+            {openId === s.id ? <ChevronDown size={18} aria-hidden /> : <ChevronRight size={18} aria-hidden />}
+            <span className="min-w-0 flex-1 truncate font-medium">{s.label || "Pièce"}<span className="ml-2 text-xs font-normal text-slate-500">{s.lines.length} équipement{s.lines.length > 1 ? "s" : ""}</span></span>
+            <Amount className="shrink-0 text-sm font-medium">{formatEuros(sectionTotal(s))}</Amount>
+          </button>
+          {openId === s.id && <div className="mt-3 space-y-3">
           <div className="flex items-center gap-2">
             <input aria-label="Nom de la pièce" className={`${input} font-medium`} value={s.label} onChange={(e) => patchSection(s.id, (x) => ({ ...x, label: e.target.value }))} placeholder="Nom de la pièce" />
             <button type="button" aria-label={`Supprimer la pièce ${s.label}`} onClick={() => { if (s.lines.length === 0 || window.confirm(`Retirer « ${s.label || "cette pièce"} » du devis ?`)) setQ((p) => ({ ...p, sections: p.sections.filter((x) => x.id !== s.id) })); }}
@@ -110,8 +123,8 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
                 <input aria-label="Désignation" className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" value={l.name} onChange={(e) => patchLine(s.id, i, { name: e.target.value })} />
                 <button type="button" aria-label={`Retirer ${l.name}`} onClick={() => patchSection(s.id, (x) => ({ ...x, lines: x.lines.filter((_, k) => k !== i) }))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"><Trash2 size={16} aria-hidden /></button>
               </div>
-              <div className="grid grid-cols-[4.5rem_1fr_1fr] items-center gap-2 text-sm">
-                <QtyInput label={`Quantité ${l.name}`} value={l.qty} onChange={(n) => patchLine(s.id, i, { qty: n })} />
+              <div className="grid grid-cols-[5rem_1fr_1fr] items-center gap-2 text-sm">
+                <QtyField label={`Quantité ${l.name}`} unit={l.unit} value={l.qty} onChange={(n) => patchLine(s.id, i, { qty: n })} />
                 <MoneyInput label={`Prix unitaire ${l.name} (par ${l.unit})`} value={l.unitCents} onChange={(c) => patchLine(s.id, i, { unitCents: c })} />
                 <Amount className="text-right font-medium">{formatEuros(lineTotal(l))}</Amount>
               </div>
@@ -129,10 +142,11 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
             <MoneyInput label={`Main d'œuvre ${s.label} (€ TTC)`} value={s.labourCents} onChange={(c) => patchSection(s.id, (x) => ({ ...x, labourCents: c }))} />
           </div>
           <p className="flex justify-between text-sm font-medium"><span>Sous-total {s.label || "pièce"}</span><Amount>{formatEuros(sectionTotal(s))}</Amount></p>
+          </div>}
         </section>
       ))}
 
-      <button type="button" onClick={() => setQ((p) => ({ ...p, sections: [...p.sections, emptySection(`Pièce ${p.sections.length + 1}`)] }))} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700"><Plus size={16} aria-hidden /> Ajouter une pièce</button>
+      <button type="button" onClick={() => { const ns = emptySection(`Pièce ${q.sections.length + 1}`); setQ((p) => ({ ...p, sections: [...p.sections, ns] })); setOpenId(ns.id); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700"><Plus size={16} aria-hidden /> Ajouter une pièce</button>
 
       <div className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
         <div className="grid grid-cols-[1fr_8rem] items-center gap-2">

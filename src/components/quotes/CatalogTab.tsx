@@ -7,6 +7,7 @@ import { Modal } from "@/components/ui/Modal";
 import { EquipmentForm } from "@/components/quotes/EquipmentForm";
 import { CATEGORIES, filterEquipment, type Equipment } from "@/lib/catalog";
 import { createEquipment, deleteEquipment, seedEquipment, setEquipmentArchived, updateEquipment, watchEquipment } from "@/lib/catalogDb";
+import { dbErrorMessage } from "@/lib/dbErrors";
 import { formatEuros } from "@/lib/users";
 
 export function CatalogTab({ uid }: { uid: string }) {
@@ -18,12 +19,12 @@ export function CatalogTab({ uid }: { uid: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => watchEquipment(setItems), []);
+  useEffect(() => watchEquipment(setItems, (e) => setError(dbErrorMessage(e, "Lecture du catalogue"))), []);
   const shown = useMemo(() => filterEquipment(items ?? [], { query, category, showArchived }), [items, query, category, showArchived]);
 
   async function run(action: () => Promise<void>) {
     setError(null);
-    try { await action(); } catch { setError("Action refusée ou impossible."); }
+    try { await action(); } catch (e) { setError(dbErrorMessage(e)); }
   }
 
   async function seed() {
@@ -31,7 +32,7 @@ export function CatalogTab({ uid }: { uid: string }) {
     try {
       const n = await seedEquipment(uid, items ?? []);
       setNotice(n === 0 ? "La liste de départ est déjà entièrement au catalogue." : `${n} équipement${n > 1 ? "s" : ""} ajouté${n > 1 ? "s" : ""} (prix à saisir).`);
-    } catch { setError("Action refusée ou impossible."); }
+    } catch (e) { setError(dbErrorMessage(e, "Ajout de la liste")); }
   }
 
   const groups = useMemo(() => {

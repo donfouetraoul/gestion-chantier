@@ -14,8 +14,8 @@ export function parseEquipment(id: string, d: DocumentData): Equipment {
   };
 }
 
-export function watchEquipment(cb: (items: Equipment[]) => void): Unsubscribe {
-  return onSnapshot(query(collection(getFirebase().db, "equipmentCatalog")), (s) => cb(s.docs.map((d) => parseEquipment(d.id, d.data()))));
+export function watchEquipment(cb: (items: Equipment[]) => void, onError?: (e: unknown) => void): Unsubscribe {
+  return onSnapshot(query(collection(getFirebase().db, "equipmentCatalog")), (s) => cb(s.docs.map((d) => parseEquipment(d.id, d.data()))), (e) => onError?.(e));
 }
 
 export async function createEquipment(data: EquipmentData, uid: string): Promise<void> {

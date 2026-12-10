@@ -33,9 +33,9 @@ export function parseQuote(id: string, d: DocumentData): Quote {
   return q;
 }
 
-export function watchQuotes(cb: (q: Quote[]) => void): Unsubscribe {
+export function watchQuotes(cb: (q: Quote[]) => void, onError?: (e: unknown) => void): Unsubscribe {
   return onSnapshot(query(collection(getFirebase().db, "quotes")), (s) =>
-    cb(s.docs.map((d) => parseQuote(d.id, d.data())).sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number))));
+    cb(s.docs.map((d) => parseQuote(d.id, d.data())).sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number))), (e) => onError?.(e));
 }
 
 const clean = (q: QuoteDraft): QuoteDraft => ({ ...q, title: q.title.trim(), notes: q.notes.trim(), totalCents: quoteTotal(q) });

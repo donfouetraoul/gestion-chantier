@@ -49,3 +49,22 @@ export function QtyInput({ value, onChange, label }: { value: number; onChange: 
     />
   );
 }
+
+const FREE_UNITS = ["mètre", "m²", "heure"];
+
+/** Quantité : liste 1 à 10 pour les pièces/lots, saisie libre (décimales) pour mètres, m², heures ou « Autre quantité ». */
+export function QtyField({ value, unit, onChange, label }: { value: number; unit: string; onChange: (n: number) => void; label: string }) {
+  const [custom, setCustom] = useState(false);
+  const free = custom || FREE_UNITS.includes(unit) || !Number.isInteger(value) || value > 10;
+  if (free) return <QtyInput value={value} onChange={onChange} label={label} />;
+  return (
+    <select
+      aria-label={label} value={String(value)}
+      className={`${base} border-slate-300 dark:border-slate-700`}
+      onChange={(e) => { if (e.target.value === "other") setCustom(true); else onChange(Number(e.target.value)); }}
+    >
+      {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+      <option value="other">Autre…</option>
+    </select>
+  );
+}

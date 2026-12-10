@@ -66,7 +66,7 @@ export function AppShell({ profile, children }: { profile: UserProfile; children
         </nav>
       </aside>
 
-      <div className="flex min-h-dvh flex-col pb-36 md:pb-0">
+      <div className="flex min-h-dvh flex-col pb-52 md:pb-0">
         <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
           <Link href="/profile" aria-label="Mon profil" className="min-w-0">
             <p className="truncate text-sm font-medium">{profile.displayName}</p>
