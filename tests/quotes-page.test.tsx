@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+const h = vi.hoisted(() => ({
+  quotes: null as null | ((q: unknown[]) => void), projects: null as null | ((p: unknown[]) => void), equip: null as null | ((e: unknown[]) => void),
+  createQuote: vi.fn(async () => "new1"), saveQuote: vi.fn(async () => {}), setQuoteStatus: vi.fn(async () => {}), deleteQuote: vi.fn(async () => {}),
+  createEquipment: vi.fn(async () => {}), seedEquipment: vi.fn(async () => {}),
+}));
+
+vi.mock("@/lib/quotesDb", () => ({
+  watchQuotes: (cb: (q: unknown[]) => void) => { h.quotes = cb; return () => {}; },
+  createQuote: h.createQuote, saveQuote: h.saveQuote, setQuoteStatus: h.setQuoteStatus, deleteQuote: h.deleteQuote,
+  fetchProjectRooms: async () => [{ id: "r1", label: "Salon", order: 1, archived: false }],
+}));
+vi.mock("@/lib/projectsDb", () => ({ watchProjects: (_r: string, _u: string, cb: (p: unknown[]) => void) => { h.projects = cb; return () => {}; } }));
+vi.mock("@/lib/clientsDb", () => ({
+  watchClients: (cb: (c: unknown[]) => void) => { cb([{ id: "c1", name: "Dupont", contactName: "", email: "d@x.fr", phone: "", street: "1 rue A", zip: "75001", city: "Paris", archived: false }]); return () => {}; },
+}));
+vi.mock("@/lib/catalogDb", () => ({
+  watchEquipment: (cb: (e: unknown[]) => void) => { h.equip = cb; return () => {}; },
+  createEquipment: h.createEquipment, updateEquipment: vi.fn(), setEquipmentArchived: vi.fn(), deleteEquipment: vi.fn(), seedEquipment: h.seedEquipment,
+}));
+vi.mock("@/components/AuthProvider", () => ({
+  useAuth: () => ({ state: { status: "ready", user: {}, profile: { uid: "u1", email: "a@x.fr", displayName: "Djince", role: "admin", active: true } } }),
+}));
+
+import QuotesPage from "@/app/(app)/quotes/page";
+
+const equip = (o = {}) => ({ id: "e1", name: "Prise 2P+T", category: "Électricité", brand: "Legrand", reference: "", unit: "pièce", priceCents: 1250, archived: false, ...o });
+
+beforeEach(() => { Object.values(h).forEach((f) => typeof f === "function" && "mockClear" in f && (f as { mockClear: () => void }).mockClear()); });
+
+describe("Catalogue", () => {
+  it("catalogue vide : propose la liste de départ", async () => {
+    render(<QuotesPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Catalogue" }));
+    act(() => h.equip!([]));
+    fireEvent.click(screen.getByRole("button", { name: /liste de départ/ }));
+    await waitFor(() => expect(h.seedEquipment).toHaveBeenCalledWith("u1"));
+  });
+  it("affiche prix, signale « Prix à saisir » et crée un équipement puis ferme le formulaire", async () => {
+    render(<QuotesPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Catalogue" }));
+    act(() => h.equip!([equip(), equip({ id: "e2", name: "Split", priceCents: 0 })]));
+    expect(screen.getByText(/12,50/)).toBeInTheDocument();
+    expect(screen.getByText("Prix à saisir")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Ajouter un équipement/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(await screen.findByText("Le nom est obligatoire.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Nom/), { target: { value: "Câble 2,5" } });
+    fireEvent.change(screen.getByLabelText(/Prix unitaire/), { target: { value: "1,99" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(h.createEquipment).toHaveBeenCalled());
+    expect((h.createEquipment.mock.calls[0] as unknown[])[0]).toMatchObject({ name: "Câble 2,5", priceCents: 199 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("Devis", () => {
+  it("état vide puis création : pièces du projet, équipement du catalogue, main d'œuvre, total, enregistrement", async () => {
+    render(<QuotesPage />);
+    act(() => { h.quotes!([]); h.projects!([{ id: "p1", name: "Rénovation", clientId: "c1", clientName: "Dupont", street: "", zip: "", city: "", archived: false }]); });
+    expect(screen.getByText(/Aucun devis/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Nouveau devis/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    expect(await screen.findByText("Devis DEV-" + new Date().getFullYear() + "-001")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Salon")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("d@x.fr")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Équipement du catalogue/ }));
+    act(() => h.equip!([equip()]));
+    const pick = () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Prise 2P\+T/ }));
+    pick();
+    pick(); // 2e clic → quantité 2
+    fireEvent.click(screen.getByRole("button", { name: "Terminé" }));
+    expect(screen.getByLabelText(/Quantité Prise/)).toHaveValue("2");
+
+    fireEvent.change(screen.getByLabelText("Main d'œuvre Salon (€ TTC)"), { target: { value: "200" } });
+    fireEvent.change(screen.getByLabelText("Main d'œuvre générale (€ TTC)"), { target: { value: "50" } });
+    // 2 × 12,50 + 200 + 50 = 275,00
+    const total = screen.getByText("Total TTC").parentElement!;
+    expect(total.textContent).toContain("275,00");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(h.createQuote).toHaveBeenCalled());
+    const saved = (h.createQuote.mock.calls[0] as unknown[])[0] as { totalCents: number; sections: { lines: unknown[] }[] };
+    expect(saved.totalCents).toBe(27500);
+    expect(saved.sections[0].lines).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText(/^Devis DEV-/)).toBeNull()); // retour à la liste
+  });
+
+  it("liste : numéro, client, statut, total ; suppression après confirmation", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<QuotesPage />);
+    act(() => h.quotes!([{ id: "q1", number: "DEV-2026-001", title: "Rénovation", client: { name: "Dupont", contactName: "", email: "", phone: "", address: "" }, date: "2026-12-10", status: "sent", totalCents: 123456, sections: [], globalLabourCents: 0, globalLabourLabel: "", notes: "", validityDays: 30, projectId: "p", projectName: "", clientId: "c" }]));
+    expect(screen.getByText(/DEV-2026-001 · Rénovation/)).toBeInTheDocument();
+    expect(screen.getByText("Envoyé")).toBeInTheDocument();
+    expect(screen.getByText(/1\s234,56/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Actions pour le devis DEV-2026-001"));
+    fireEvent.click(await screen.findByText("Supprimer"));
+    await waitFor(() => expect(h.deleteQuote).toHaveBeenCalledWith("q1"));
+  });
+
+  it("envoi : le PDF est prêt, e-mail du client proposé, partage non supporté signalé", async () => {
+    render(<QuotesPage />);
+    act(() => { h.quotes!([{ id: "q1", number: "DEV-2026-001", title: "Rénovation", client: { name: "Dupont", contactName: "", email: "d@x.fr", phone: "", address: "" }, date: "2026-12-10", status: "draft", totalCents: 1000, sections: [{ id: "s", roomId: "", label: "Salon", labourLabel: "MO", labourCents: 1000, lines: [] }], globalLabourCents: 0, globalLabourLabel: "", notes: "", validityDays: 30, projectId: "p", projectName: "", clientId: "c" }]); });
+    fireEvent.click(screen.getByText(/DEV-2026-001 · Rénovation/));
+    fireEvent.click(await screen.findByRole("button", { name: /Envoyer le devis/ }));
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).getByText(/DEV-2026-001-Dupont\.pdf/)).toBeInTheDocument();
+    expect(within(dlg).getByText("d@x.fr")).toBeInTheDocument();
+    const mail = within(dlg).getByRole("link", { name: /Ouvrir l'e-mail/ });
+    expect(mail.getAttribute("href")).toContain("mailto:d%40x.fr");
+    fireEvent.click(within(dlg).getByRole("button", { name: /Partager le PDF/ }));
+    expect(await within(dlg).findByText(/partage de fichier n'est pas disponible/)).toBeInTheDocument();
+  });
+});

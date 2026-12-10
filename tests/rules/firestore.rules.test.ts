@@ -592,3 +592,31 @@ describe("Phase 9 : contrats d'entretien", () => {
     await assertFails(setDoc(doc(as("mgr1"), "maintenanceLedger/c_k1_2026-12-16"), { ...charge, dueDate: "2026-12-16", createdBy: "mgr1" }));
   });
 });
+
+describe("Catalogue d'équipements et devis", () => {
+  const item = { name: "Prise 2P+T", category: "Électricité", brand: "Legrand", reference: "", unit: "pièce", priceCents: 1250, archived: false };
+  const quote = {
+    number: "DEV-2026-001", title: "Rénovation", status: "draft", date: "2026-12-10", sections: [], client: { name: "C" },
+    totalCents: 0, globalLabourCents: 0,
+  };
+  it("catalogue : l'administrateur gère, chef de chantier et intervenant n'y ont pas accès", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "equipmentCatalog/e1"), item));
+    await assertSucceeds(getDoc(doc(as("admin1"), "equipmentCatalog/e1")));
+    await assertFails(getDoc(doc(as("mgr1"), "equipmentCatalog/e1")));
+    await assertFails(getDoc(doc(as("w1"), "equipmentCatalog/e1")));
+    await assertFails(setDoc(doc(as("mgr1"), "equipmentCatalog/e2"), item));
+  });
+  it("catalogue : prix négatif ou nom vide refusés", async () => {
+    await assertFails(setDoc(doc(as("admin1"), "equipmentCatalog/e3"), { ...item, priceCents: -1 }));
+    await assertFails(setDoc(doc(as("admin1"), "equipmentCatalog/e4"), { ...item, name: "" }));
+  });
+  it("devis : administrateur seulement ; statut et total contrôlés", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "quotes/q1"), quote));
+    await assertFails(getDoc(doc(as("mgr1"), "quotes/q1")));
+    await assertFails(getDoc(doc(as("w1"), "quotes/q1")));
+    await assertFails(setDoc(doc(as("mgr1"), "quotes/q2"), quote));
+    await assertFails(setDoc(doc(as("admin1"), "quotes/q3"), { ...quote, status: "bidon" }));
+    await assertFails(setDoc(doc(as("admin1"), "quotes/q4"), { ...quote, totalCents: -5 }));
+    await assertSucceeds(deleteDoc(doc(as("admin1"), "quotes/q1")));
+  });
+});

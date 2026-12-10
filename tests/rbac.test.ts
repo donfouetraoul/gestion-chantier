@@ -67,3 +67,13 @@ describe("super administrateur et administrateur", () => {
     expect(isStaffRole("worker")).toBe(false);
   });
 });
+
+describe("Devis et catalogue", () => {
+  it("réservés à l'administrateur et au super administrateur", async () => {
+    const { canAccessPath } = await import("@/lib/auth/rbac");
+    expect(canAccessPath("admin", "/quotes")).toBe(true);
+    expect(canAccessPath("superadmin", "/quotes/")).toBe(true);
+    expect(canAccessPath("manager", "/quotes")).toBe(false);
+    expect(canAccessPath("worker", "/quotes")).toBe(false);
+  });
+});
