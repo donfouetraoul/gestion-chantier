@@ -15,6 +15,7 @@ import {
   QUOTE_STATUS_LABELS, QUOTE_STATUS_STYLES, nextQuoteNumber, newQuote, type Quote, type QuoteDraft,
 } from "@/lib/quotes";
 import { createQuote, deleteQuote, fetchProjectRooms, saveQuote, setQuoteStatus, watchQuotes } from "@/lib/quotesDb";
+import { dbErrorMessage } from "@/lib/dbErrors";
 import { formatEuros } from "@/lib/users";
 
 type Tab = "quotes" | "catalog";
@@ -37,7 +38,7 @@ export default function QuotesPage() {
   const uid = ready ? state.profile.uid : "";
   useEffect(() => {
     if (!role) return;
-    const subs = [watchQuotes(setQuotes), watchProjects(role, uid, setProjects), watchClients(setClients)];
+    const subs = [watchQuotes(setQuotes, (e) => setError(dbErrorMessage(e, "Lecture des devis"))), watchProjects(role, uid, setProjects), watchClients(setClients)];
     return () => subs.forEach((u) => u());
   }, [role, uid]);
 
@@ -73,7 +74,7 @@ export default function QuotesPage() {
 
   async function run(action: () => Promise<void>) {
     setError(null);
-    try { await action(); } catch { setError("Action refusée ou impossible."); }
+    try { await action(); } catch (e) { setError(dbErrorMessage(e)); }
   }
 
   const tabBtn = (t: Tab, label: string) => (
