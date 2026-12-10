@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const h = vi.hoisted(() => ({
-  quotes: null as null | ((q: unknown[]) => void), projects: null as null | ((p: unknown[]) => void), equip: null as null | ((e: unknown[]) => void),
+  quotes: null as null | ((q: unknown[]) => void), quotesErr: null as null | ((e: unknown) => void), equipErr: null as null | ((e: unknown) => void), projects: null as null | ((p: unknown[]) => void), equip: null as null | ((e: unknown[]) => void),
   createQuote: vi.fn(async () => "new1"), saveQuote: vi.fn(async () => {}), setQuoteStatus: vi.fn(async () => {}), deleteQuote: vi.fn(async () => {}),
   createEquipment: vi.fn(async () => {}), seedEquipment: vi.fn(async () => 0),
 }));
 
 vi.mock("@/lib/quotesDb", () => ({
-  watchQuotes: (cb: (q: unknown[]) => void) => { h.quotes = cb; return () => {}; },
+  watchQuotes: (cb: (q: unknown[]) => void, err?: (e: unknown) => void) => { h.quotes = cb; h.quotesErr = err ?? null; return () => {}; },
   createQuote: h.createQuote, saveQuote: h.saveQuote, setQuoteStatus: h.setQuoteStatus, deleteQuote: h.deleteQuote,
   fetchProjectRooms: async () => [{ id: "r1", label: "Salon", order: 1, archived: false }],
 }));
@@ -17,7 +17,7 @@ vi.mock("@/lib/clientsDb", () => ({
   watchClients: (cb: (c: unknown[]) => void) => { cb([{ id: "c1", name: "Dupont", contactName: "", email: "d@x.fr", phone: "", street: "1 rue A", zip: "75001", city: "Paris", archived: false }]); return () => {}; },
 }));
 vi.mock("@/lib/catalogDb", () => ({
-  watchEquipment: (cb: (e: unknown[]) => void) => { h.equip = cb; return () => {}; },
+  watchEquipment: (cb: (e: unknown[]) => void, err?: (e: unknown) => void) => { h.equip = cb; h.equipErr = err ?? null; return () => {}; },
   createEquipment: h.createEquipment, updateEquipment: vi.fn(), setEquipmentArchived: vi.fn(), deleteEquipment: vi.fn(), seedEquipment: h.seedEquipment,
 }));
 vi.mock("@/components/AuthProvider", () => ({
@@ -93,7 +93,7 @@ describe("Devis", () => {
     const total = screen.getByText("Total TTC").parentElement!;
     expect(total.textContent).toContain("275,00");
 
-    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Enregistrer" })[0]);
     await waitFor(() => expect(h.createQuote).toHaveBeenCalled());
     const saved = (h.createQuote.mock.calls[0] as unknown[])[0] as { totalCents: number; sections: { lines: unknown[] }[] };
     expect(saved.totalCents).toBe(27500);
@@ -117,7 +117,7 @@ describe("Devis", () => {
     render(<QuotesPage />);
     act(() => { h.quotes!([{ id: "q1", number: "DEV-2026-001", title: "Rénovation", client: { name: "Dupont", contactName: "", email: "d@x.fr", phone: "", address: "" }, date: "2026-12-10", status: "draft", totalCents: 1000, sections: [{ id: "s", roomId: "", label: "Salon", labourLabel: "MO", labourCents: 1000, lines: [] }], globalLabourCents: 0, globalLabourLabel: "", notes: "", validityDays: 30, projectId: "p", projectName: "", clientId: "c" }]); });
     fireEvent.click(screen.getByText(/DEV-2026-001 · Rénovation/));
-    fireEvent.click(await screen.findByRole("button", { name: /Envoyer le devis/ }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /Envoyer le devis/ }))[0]);
     const dlg = await screen.findByRole("dialog");
     expect(within(dlg).getByText(/DEV-2026-001-Dupont\.pdf/)).toBeInTheDocument();
     expect(within(dlg).getByText("d@x.fr")).toBeInTheDocument();
@@ -125,5 +125,55 @@ describe("Devis", () => {
     expect(mail.getAttribute("href")).toContain("mailto:d%40x.fr");
     fireEvent.click(within(dlg).getByRole("button", { name: /Partager le PDF/ }));
     expect(await within(dlg).findByText(/partage de fichier n'est pas disponible/)).toBeInTheDocument();
+  });
+});
+
+describe("Droits, pièces repliables, quantités", () => {
+  const start = async () => {
+    render(<QuotesPage />);
+    act(() => { h.quotes!([]); h.projects!([{ id: "p1", name: "Rénovation", clientId: "c1", clientName: "Dupont", street: "", zip: "", city: "", archived: false }]); });
+    fireEvent.click(screen.getByRole("button", { name: /Nouveau devis/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    await screen.findByDisplayValue("Salon");
+  };
+  it("catalogue refusé par Firebase : message clair avec la marche à suivre", () => {
+    render(<QuotesPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Catalogue" }));
+    act(() => h.equipErr!({ code: "permission-denied" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/permission-denied.*Publier/);
+  });
+  it("enregistrement refusé : affiche la cause (règles non publiées)", async () => {
+    h.createQuote.mockRejectedValueOnce({ code: "permission-denied" } as never);
+    await start();
+    fireEvent.click(screen.getAllByRole("button", { name: "Enregistrer" })[0]);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/permission-denied/);
+  });
+  it("une seule pièce ouverte à la fois", async () => {
+    render(<QuotesPage />);
+    act(() => { h.quotes!([]); h.projects!([{ id: "p1", name: "R", clientId: "c1", clientName: "D", street: "", zip: "", city: "", archived: false }]); });
+    fireEvent.click(screen.getByRole("button", { name: /Nouveau devis/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    await screen.findByDisplayValue("Salon");
+    fireEvent.click(screen.getByRole("button", { name: /Ajouter une pièce/ }));
+    expect(screen.getByDisplayValue("Pièce 2")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Salon")).toBeNull(); // la première s'est repliée
+    fireEvent.click(screen.getByRole("button", { name: /^Salon/ }));
+    expect(screen.getByDisplayValue("Salon")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Pièce 2")).toBeNull();
+  });
+  it("quantité : liste de 1 à 10 pour une pièce, saisie libre pour des mètres", async () => {
+    await start();
+    fireEvent.click(screen.getByRole("button", { name: /Équipement du catalogue/ }));
+    act(() => h.equip!([equip(), equip({ id: "e2", name: "Câble 2,5", unit: "mètre", brand: "" })]));
+    const dlg = () => within(screen.getByRole("dialog"));
+    fireEvent.click(dlg().getByRole("button", { name: /Prise 2P\+T/ }));
+    fireEvent.click(dlg().getByRole("button", { name: /Câble 2,5/ }));
+    fireEvent.click(dlg().getByRole("button", { name: "Terminé" }));
+    const sel = screen.getByLabelText(/Quantité Prise/) as HTMLSelectElement;
+    expect(sel.tagName).toBe("SELECT");
+    expect(sel.options).toHaveLength(11); // 1…10 + « Autre… »
+    fireEvent.change(sel, { target: { value: "7" } });
+    expect(screen.getByLabelText(/Quantité Prise/)).toHaveValue("7");
+    expect((screen.getByLabelText(/Quantité Câble/) as HTMLElement).tagName).toBe("INPUT");
   });
 });

@@ -25,3 +25,10 @@ Unitaires : catalog, quotes (calculs, arrondi, numérotation, validation, e-mail
 
 ## Recette
 1. Republier les règles. 2. Devis → Catalogue → « liste de départ » → saisir les prix. 3. Devis → Nouveau devis → projet. 4. Ajouter équipements par pièce, main d'œuvre, vérifier le total. 5. Enregistrer, rouvrir. 6. Envoyer le devis sur téléphone : partage et mail. 7. Vérifier le PDF (client, pièces, total).
+
+## Correctifs du 2026-12-10 (retour d'essai)
+- Les boutons « Enregistrer » et « Envoyer le devis » sont aussi en haut du devis ; plus de contenu masqué par la barre d'onglets (marge basse augmentée).
+- Pièces repliables : une seule ouverte à la fois (titre, nombre d'équipements, sous-total visibles repliées).
+- Quantité : liste 1 à 10 (pièces, lots), « Autre… » ou saisie libre pour mètres, m², heures.
+- Erreurs Firebase explicites : « permission-denied » = règles non publiées → Firestore → Règles → Publier. Un catalogue vide à cause d'un refus de lecture affiche maintenant ce message au lieu de rester silencieux.
+- Rappel : `firestore.rules` doit être republié depuis la livraison du catalogue et des devis (collections `equipmentCatalog` et `quotes`). Le super admin a les mêmes droits que l'administrateur.
