@@ -1,0 +1,167 @@
+"use client";
+import { useMemo, useState } from "react";
+import { ArrowLeft, Plus, Send, Trash2 } from "lucide-react";
+import { Amount } from "@/components/ui/Amount";
+import { EquipmentPicker } from "@/components/quotes/EquipmentPicker";
+import { MoneyInput, QtyInput } from "@/components/quotes/NumberInputs";
+import { SendQuoteDialog } from "@/components/quotes/SendQuoteDialog";
+import {
+  QUOTE_STATUS_LABELS, QUOTE_STATUSES, emptySection, equipmentTotal, freeLine, isValidEmail, labourTotal, lineFromEquipment, lineTotal,
+  quoteTotal, sectionTotal, validateQuote, withTotal, type Quote, type QuoteDraft, type QuoteLine, type QuoteSection, type QuoteStatus,
+} from "@/lib/quotes";
+import { formatEuros } from "@/lib/users";
+
+const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-900";
+
+export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
+  initial: QuoteDraft;
+  id: string | null;
+  issuer: string;
+  /** Enregistre le devis et renvoie son identifiant. */
+  onSave: (d: QuoteDraft, id: string | null) => Promise<string>;
+  onBack: () => void;
+  onSent: (id: string) => Promise<void>;
+}) {
+  const [q, setQ] = useState<QuoteDraft>(initial);
+  const [savedId, setSavedId] = useState<string | null>(id);
+  const [picker, setPicker] = useState<string | null>(null); // id de section
+  const [sending, setSending] = useState<Quote | null>(null);
+  const [errors, setErrors] = useState<ReturnType<typeof validateQuote>>({});
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState<string | null>(null);
+
+  const patchSection = (sid: string, f: (s: QuoteSection) => QuoteSection) =>
+    setQ((p) => ({ ...p, sections: p.sections.map((s) => (s.id === sid ? f(s) : s)) }));
+  const patchLine = (sid: string, i: number, patch: Partial<QuoteLine>) =>
+    patchSection(sid, (s) => ({ ...s, lines: s.lines.map((l, k) => (k === i ? { ...l, ...patch } : l)) }));
+  const total = useMemo(() => quoteTotal(q), [q]);
+
+  async function save(): Promise<string | null> {
+    setFail(null);
+    const errs = validateQuote(q);
+    setErrors(errs);
+    if (Object.keys(errs).length) return null;
+    setBusy(true);
+    try {
+      const nid = await onSave(withTotal(q), savedId);
+      setSavedId(nid);
+      setBusy(false);
+      return nid;
+    } catch {
+      setFail("Enregistrement impossible (droits ou connexion). Réessayez.");
+      setBusy(false);
+      return null;
+    }
+  }
+
+  async function saveAndClose() { if (await save()) onBack(); }
+  async function saveAndSend() {
+    const nid = await save();
+    if (nid) setSending({ ...withTotal(q), id: nid });
+  }
+
+  const section = picker ? q.sections.find((s) => s.id === picker) : null;
+
+  return (
+    <div className="space-y-4">
+      <button onClick={onBack} className="inline-flex items-center gap-1 text-sm text-slate-600 dark:text-slate-300"><ArrowLeft size={16} aria-hidden /> Retour aux devis</button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold">Devis {q.number}</h1>
+        <select aria-label="Statut du devis" value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value as QuoteStatus })} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
+          {QUOTE_STATUSES.map((s) => <option key={s} value={s}>{QUOTE_STATUS_LABELS[s]}</option>)}
+        </select>
+      </div>
+
+      <div className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+        <label className="block space-y-1 text-sm"><span>Titre du devis *</span>
+          <input className={input} value={q.title} onChange={(e) => setQ({ ...q, title: e.target.value })} aria-invalid={!!errors.title} />
+          {errors.title && <span role="alert" className="text-red-600 dark:text-red-400">{errors.title}</span>}</label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block space-y-1 text-sm"><span>Date</span><input type="date" className={input} value={q.date} onChange={(e) => setQ({ ...q, date: e.target.value })} />
+            {errors.date && <span role="alert" className="text-red-600 dark:text-red-400">{errors.date}</span>}</label>
+          <label className="block space-y-1 text-sm"><span>Validité (jours)</span>
+            <select className={input} value={q.validityDays} onChange={(e) => setQ({ ...q, validityDays: Number(e.target.value) })}>{[15, 30, 45, 60, 90].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+        </div>
+        <div className="rounded-lg bg-slate-100 p-3 text-sm dark:bg-slate-800">
+          <p className="font-medium">{q.client.name || "Client non renseigné"}</p>
+          {q.client.address && <p>{q.client.address}</p>}
+          {q.client.phone && <p>{q.client.phone}</p>}
+          <label className="mt-2 block space-y-1"><span>E-mail du client</span>
+            <input type="email" inputMode="email" className={input} value={q.client.email} onChange={(e) => setQ({ ...q, client: { ...q.client, email: e.target.value } })} />
+            {q.client.email && !isValidEmail(q.client.email) && <span role="alert" className="text-amber-700 dark:text-amber-400">Adresse e-mail incomplète.</span>}</label>
+        </div>
+      </div>
+
+      {errors.sections && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errors.sections}</p>}
+      {errors.lines && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errors.lines}</p>}
+
+      {q.sections.map((s) => (
+        <section key={s.id} aria-label={s.label || "Pièce"} className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <input aria-label="Nom de la pièce" className={`${input} font-medium`} value={s.label} onChange={(e) => patchSection(s.id, (x) => ({ ...x, label: e.target.value }))} placeholder="Nom de la pièce" />
+            <button type="button" aria-label={`Supprimer la pièce ${s.label}`} onClick={() => { if (s.lines.length === 0 || window.confirm(`Retirer « ${s.label || "cette pièce"} » du devis ?`)) setQ((p) => ({ ...p, sections: p.sections.filter((x) => x.id !== s.id) })); }}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 size={18} aria-hidden /></button>
+          </div>
+
+          {s.lines.length === 0 && <p className="text-sm text-slate-500">Aucun équipement dans cette pièce.</p>}
+          {s.lines.map((l, i) => (
+            <div key={l.id} className="space-y-1.5 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
+              <div className="flex items-center gap-2">
+                <input aria-label="Désignation" className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" value={l.name} onChange={(e) => patchLine(s.id, i, { name: e.target.value })} />
+                <button type="button" aria-label={`Retirer ${l.name}`} onClick={() => patchSection(s.id, (x) => ({ ...x, lines: x.lines.filter((_, k) => k !== i) }))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"><Trash2 size={16} aria-hidden /></button>
+              </div>
+              <div className="grid grid-cols-[4.5rem_1fr_1fr] items-center gap-2 text-sm">
+                <QtyInput label={`Quantité ${l.name}`} value={l.qty} onChange={(n) => patchLine(s.id, i, { qty: n })} />
+                <MoneyInput label={`Prix unitaire ${l.name} (par ${l.unit})`} value={l.unitCents} onChange={(c) => patchLine(s.id, i, { unitCents: c })} />
+                <Amount className="text-right font-medium">{formatEuros(lineTotal(l))}</Amount>
+              </div>
+              <p className="text-xs text-slate-500">{l.unit} · prix TTC par {l.unit}</p>
+            </div>
+          ))}
+
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setPicker(s.id)} className="inline-flex items-center gap-1 rounded-lg border border-brand-600 px-3 py-2 text-sm font-medium text-brand-700 dark:text-orange-400"><Plus size={16} aria-hidden /> Équipement du catalogue</button>
+            <button type="button" onClick={() => patchSection(s.id, (x) => ({ ...x, lines: [...x.lines, freeLine()] }))} className="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">Ligne libre</button>
+          </div>
+
+          <div className="grid grid-cols-[1fr_8rem] items-center gap-2">
+            <input aria-label={`Libellé main d'œuvre ${s.label}`} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" value={s.labourLabel} onChange={(e) => patchSection(s.id, (x) => ({ ...x, labourLabel: e.target.value }))} />
+            <MoneyInput label={`Main d'œuvre ${s.label} (€ TTC)`} value={s.labourCents} onChange={(c) => patchSection(s.id, (x) => ({ ...x, labourCents: c }))} />
+          </div>
+          <p className="flex justify-between text-sm font-medium"><span>Sous-total {s.label || "pièce"}</span><Amount>{formatEuros(sectionTotal(s))}</Amount></p>
+        </section>
+      ))}
+
+      <button type="button" onClick={() => setQ((p) => ({ ...p, sections: [...p.sections, emptySection(`Pièce ${p.sections.length + 1}`)] }))} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700"><Plus size={16} aria-hidden /> Ajouter une pièce</button>
+
+      <div className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+        <div className="grid grid-cols-[1fr_8rem] items-center gap-2">
+          <input aria-label="Libellé main d'œuvre générale" className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" value={q.globalLabourLabel} onChange={(e) => setQ({ ...q, globalLabourLabel: e.target.value })} />
+          <MoneyInput label="Main d'œuvre générale (€ TTC)" value={q.globalLabourCents} onChange={(c) => setQ({ ...q, globalLabourCents: c })} />
+        </div>
+        <label className="block space-y-1 text-sm"><span>Notes (conditions, délais…)</span><textarea className={input} rows={3} value={q.notes} onChange={(e) => setQ({ ...q, notes: e.target.value })} /></label>
+      </div>
+
+      <div className="space-y-1 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800">
+        <p className="flex justify-between"><span>Équipements</span><Amount>{formatEuros(equipmentTotal(q))}</Amount></p>
+        <p className="flex justify-between"><span>Main d'œuvre</span><Amount>{formatEuros(labourTotal(q))}</Amount></p>
+        <p className="flex justify-between text-base font-semibold"><span>Total TTC</span><Amount>{formatEuros(total)}</Amount></p>
+      </div>
+
+      {fail && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{fail}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" disabled={busy} onClick={saveAndClose} className="rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-60">Enregistrer</button>
+        <button type="button" disabled={busy} onClick={saveAndSend} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"><Send size={16} aria-hidden /> Envoyer le devis</button>
+      </div>
+
+      {picker && section && (
+        <EquipmentPicker title={`Ajouter à ${section.label || "la pièce"}`} onClose={() => setPicker(null)}
+          onPick={(e) => patchSection(picker, (x) => {
+            const same = x.lines.findIndex((l) => l.equipmentId === e.id);
+            return same >= 0 ? { ...x, lines: x.lines.map((l, k) => (k === same ? { ...l, qty: l.qty + 1 } : l)) } : { ...x, lines: [...x.lines, lineFromEquipment(e)] };
+          })} />
+      )}
+      {sending && <SendQuoteDialog quote={sending} issuer={issuer} onClose={() => setSending(null)} onSent={() => { void onSent(sending.id); setQ((p) => ({ ...p, status: p.status === "draft" ? "sent" : p.status })); }} />}
+    </div>
+  );
+}

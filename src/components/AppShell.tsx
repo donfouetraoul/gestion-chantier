@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode } from "react";
-import { BarChart3, Building2, Contact, Euro, HardHat, ListChecks, LogOut, Receipt, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
+import { BarChart3, Building2, Contact, Euro, FileText, HardHat, ListChecks, LogOut, Receipt, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { InstallButton } from "./InstallButton";
 import { NetworkStatus } from "./NetworkStatus";
@@ -20,6 +20,7 @@ const ICONS: Record<NavItem["icon"], LucideIcon> = {
   maintenance: Wrench,
   finance: Euro,
   fees: Receipt,
+  quotes: FileText,
   users: Users,
   settings: Settings,
 };
@@ -90,7 +91,8 @@ export function AppShell({ profile, children }: { profile: UserProfile; children
 
       <nav
         aria-label="Navigation mobile"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-y-0.5 border-t border-slate-200 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        style={{ gridTemplateColumns: `repeat(${Math.ceil(available.length / 2)}, minmax(0, 1fr))` }}
+        className="fixed inset-x-0 bottom-0 z-20 grid gap-y-0.5 border-t border-slate-200 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-slate-800 dark:bg-slate-900/95"
       >
         {available.map((i) => link(i, true))}
       </nav>

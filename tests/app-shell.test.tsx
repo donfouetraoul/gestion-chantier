@@ -16,9 +16,9 @@ describe("Navigation mobile", () => {
   it("administrateur : Finances, Frais appli et Accès visibles directement dans la barre (deux lignes)", () => {
     render(<AppShell profile={profile("admin")}><p>x</p></AppShell>);
     const bar = screen.getByRole("navigation", { name: "Navigation mobile" });
-    for (const label of ["Finances", "Frais appli", "Accès"]) expect(within(bar).getByText(label)).toBeTruthy();
+    for (const label of ["Finances", "Frais appli", "Accès", "Devis"]) expect(within(bar).getByText(label)).toBeTruthy();
     expect(within(bar).queryByRole("button")).toBeNull();
-    expect(bar.className).toContain("grid-cols-5");
+    expect(bar.style.gridTemplateColumns).toBe("repeat(5, minmax(0px, 1fr))"); // 10 onglets = 2 lignes de 5
   });
   it("super administrateur : l'onglet Accès est visible", () => {
     render(<AppShell profile={profile("superadmin")}><p>x</p></AppShell>);

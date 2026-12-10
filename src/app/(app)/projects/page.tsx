@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Archive, ArchiveRestore, CalendarDays, Copy, MapPin, Package, Pencil, Plus, Search, Trash2, Users as UsersIcon } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarDays, Copy, FileText, MapPin, Package, Pencil, Plus, Search, Trash2, Users as UsersIcon } from "lucide-react";
+import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { ProjectForm } from "@/components/ProjectForm";
 import { changeProjectStatus } from "@/lib/ledgerDb";
@@ -63,6 +64,11 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
 
       <Accordion title="Pièces" defaultOpen>
         <RoomsSection project={p} canEdit={role !== "worker"} uid={uid} me={{ uid, role, displayName: me }} users={users} externals={externals} />
+        {isAdminRole(role) && (
+          <Link href={`/quotes/?project=${p.id}`} className="mt-2 inline-flex items-center gap-2 text-brand-700 underline dark:text-orange-400">
+            <FileText size={16} aria-hidden /> Faire un devis pour ce projet
+          </Link>
+        )}
       </Accordion>
 
       {moves.length > 0 && (
