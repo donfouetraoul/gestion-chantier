@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 const h = vi.hoisted(() => ({
   quotes: null as null | ((q: unknown[]) => void), projects: null as null | ((p: unknown[]) => void), equip: null as null | ((e: unknown[]) => void),
   createQuote: vi.fn(async () => "new1"), saveQuote: vi.fn(async () => {}), setQuoteStatus: vi.fn(async () => {}), deleteQuote: vi.fn(async () => {}),
-  createEquipment: vi.fn(async () => {}), seedEquipment: vi.fn(async () => {}),
+  createEquipment: vi.fn(async () => {}), seedEquipment: vi.fn(async () => 0),
 }));
 
 vi.mock("@/lib/quotesDb", () => ({
@@ -36,7 +36,7 @@ describe("Catalogue", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Catalogue" }));
     act(() => h.equip!([]));
     fireEvent.click(screen.getByRole("button", { name: /liste de départ/ }));
-    await waitFor(() => expect(h.seedEquipment).toHaveBeenCalledWith("u1"));
+    await waitFor(() => expect(h.seedEquipment).toHaveBeenCalledWith("u1", []));
   });
   it("affiche prix, signale « Prix à saisir » et crée un équipement puis ferme le formulaire", async () => {
     render(<QuotesPage />);
@@ -53,6 +53,18 @@ describe("Catalogue", () => {
     await waitFor(() => expect(h.createEquipment).toHaveBeenCalled());
     expect((h.createEquipment.mock.calls[0] as unknown[])[0]).toMatchObject({ name: "Câble 2,5", priceCents: 199 });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("Liste de départ", () => {
+  it("toujours accessible (même catalogue rempli), indique le nombre ajouté", async () => {
+    render(<QuotesPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Catalogue" }));
+    act(() => h.equip!([equip()]));
+    h.seedEquipment.mockResolvedValueOnce(5 as never);
+    fireEvent.click(screen.getByRole("button", { name: /Ajouter la liste de départ/ }));
+    expect(await screen.findByText(/5 équipements ajoutés/)).toBeInTheDocument();
+    expect(h.seedEquipment).toHaveBeenCalledWith("u1", [expect.objectContaining({ name: "Prise 2P+T" })]);
   });
 });
 

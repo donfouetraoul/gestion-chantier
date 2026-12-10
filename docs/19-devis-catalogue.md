@@ -5,7 +5,7 @@ Permettre à Djince de bâtir une bibliothèque d'équipements (prises/interrupt
 
 ## Fonctionnalités
 - Onglet **Devis** (admin et super admin) avec deux sous-onglets : **Devis** et **Catalogue**.
-- Catalogue : ajout, modification des prix, archivage, suppression, recherche, filtre par catégorie, « liste de départ » (noms seulement, **prix à 0 à renseigner** : aucun prix inventé). Unités : pièce, mètre, lot, heure, m². Les câbles se distinguent par diamètre dans le nom (ex. « Câble 2,5 mm² », unité mètre).
+- Catalogue : ajout, modification des prix, archivage, suppression, recherche, filtre par catégorie, « liste de départ » (≈225 équipements dans 8 catégories, sans doublon, toujours accessible, **prix à 0 à renseigner** : aucun prix inventé). Unités : pièce, mètre, lot, heure, m². Les câbles se distinguent par diamètre dans le nom (ex. « Câble 2,5 mm² », unité mètre).
 - Nouveau devis : on choisit un projet → une section par pièce, infos client copiées (e-mail modifiable). Lien « Faire un devis pour ce projet » dans la fiche projet.
 - Par pièce : équipements du catalogue (quantité décimale, prix modifiable pour ce devis), lignes libres, main d'œuvre de la pièce (libellé + montant). Main d'œuvre générale en plus. Prix **TTC uniquement**.
 - Numérotation DEV-AAAA-001. Statuts : Brouillon, Envoyé, Accepté, Refusé. Dupliquer, supprimer.
