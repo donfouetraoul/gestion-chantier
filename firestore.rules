@@ -202,8 +202,19 @@ service cloud.firestore {
 
     // ---------- Paramètres (pourcentage Maintenance Application, etc.) ----------
     match /settings/{docId} {
-      allow read: if isAdmin();
-      allow write: if isSuperAdmin()
+      // Fiche entreprise (nom, SIRET, logo…) : lisible par tout utilisateur actif (logo affiché dans l'application),
+      // modifiable par l'administrateur et le super administrateur.
+      allow read: if isAdmin() || (docId == 'company' && isActive());
+      allow create, update: if docId == 'company' && isAdmin()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.get('siret', '') is string && request.resource.data.get('siret', '').size() <= 14
+        && request.resource.data.get('phone', '') is string && request.resource.data.get('phone', '').size() <= 30
+        && request.resource.data.get('email', '') is string && request.resource.data.get('email', '').size() <= 120
+        && request.resource.data.get('address', '') is string && request.resource.data.get('address', '').size() <= 200
+        && request.resource.data.get('paymentTerms', '') is string && request.resource.data.get('paymentTerms', '').size() <= 600
+        && request.resource.data.get('logo', '') is string && request.resource.data.get('logo', '').size() <= 150000;
+      allow write: if docId != 'company' && isSuperAdmin()
         && (docId != 'app'
             || (request.resource.data.maintenancePercent is number
                 && request.resource.data.maintenancePercent >= 0

@@ -650,3 +650,26 @@ describe("Mode de facturation des frais (forfait)", () => {
     await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/f_2026-12"), flat("2026-12")));
   });
 });
+
+describe("Fiche entreprise et facturation depuis un devis", () => {
+  const company = { name: "DJINCE ELEC", siret: "89788106600020", phone: "", email: "", address: "", paymentTerms: "", logo: "" };
+  it("fiche entreprise : lue par tout utilisateur actif, écrite par administrateur/super admin seulement", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "settings/company"), company));
+    await assertSucceeds(getDoc(doc(as("w1"), "settings/company")));
+    await assertSucceeds(getDoc(doc(as("mgr1"), "settings/company")));
+    await assertFails(getDoc(doc(as("w1"), "settings/app")));
+    await assertFails(setDoc(doc(as("mgr1"), "settings/company"), company));
+    await assertFails(setDoc(doc(as("w1"), "settings/company"), company));
+    await assertFails(setDoc(doc(as("admin1"), "settings/company"), { ...company, name: "" }));
+    await assertFails(setDoc(doc(as("admin1"), "settings/company"), { ...company, logo: "x".repeat(150001) }));
+  });
+  it("l'administrateur ne peut toujours pas modifier les réglages de frais", async () => {
+    await assertFails(setDoc(doc(as("admin1"), "settings/app"), { maintenancePercent: 5 }));
+  });
+  it("devis accepté appliqué au projet : finance du projet écrite par l'administrateur seulement", async () => {
+    const fin = { billedAmount: 30000, depositAmount: 0, materialAmount: 5000, installments: [], updatedAt: new Date() };
+    await assertSucceeds(setDoc(doc(as("admin1"), "projectFinance/p1"), fin));
+    await assertFails(setDoc(doc(as("mgr1"), "projectFinance/p1"), fin));
+    await assertFails(setDoc(doc(as("admin1"), "projectFinance/p1"), { ...fin, materialAmount: 40000 }));
+  });
+});

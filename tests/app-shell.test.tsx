@@ -8,6 +8,7 @@ vi.mock("@/components/InstallButton", () => ({ InstallButton: () => null }));
 vi.mock("@/components/ThemeToggle", () => ({ ThemeToggle: () => null }));
 vi.mock("@/components/NotificationBell", () => ({ NotificationBell: () => null }));
 
+vi.mock("@/lib/companyDb", () => ({ watchCompany: (cb: (c: unknown) => void) => { cb({ name: "DJINCE ELEC", siret: "89788106600020", phone: "", email: "", address: "", paymentTerms: "", logo: "" }); return () => {}; }, saveCompany: vi.fn(async () => {}) }));
 import { AppShell } from "@/components/AppShell";
 
 const profile = (role: string) => ({ uid: "u", email: "a@x.fr", displayName: "Moi", role, active: true }) as never;

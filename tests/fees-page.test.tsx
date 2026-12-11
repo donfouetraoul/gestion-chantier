@@ -17,6 +17,7 @@ vi.mock("@/components/AuthProvider", () => ({
   useAuth: () => ({ state: { status: "ready", user: {}, profile: { uid: "me", email: "m@x.fr", displayName: "Moi", role: h.role, active: true } } }),
 }));
 
+vi.mock("@/lib/companyDb", () => ({ watchCompany: (cb: (c: unknown) => void) => { cb({ name: "DJINCE ELEC", siret: "89788106600020", phone: "", email: "", address: "", paymentTerms: "", logo: "" }); return () => {}; }, saveCompany: vi.fn(async () => {}) }));
 import { FeesPanel as FeesPage } from "@/components/FeesPanel";
 import SettingsPage from "@/app/(app)/settings/page";
 
