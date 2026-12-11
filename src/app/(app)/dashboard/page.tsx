@@ -170,9 +170,9 @@ export default function DashboardPage() {
 
           <h2 className="pt-1 text-sm font-medium text-slate-600 dark:text-slate-400">Compte Maintenance Application</h2>
           <div className="grid grid-cols-3 gap-2">
-            <Stat label="Cumulés" value={<Money v={fees.accrued} />} href="/fees" />
-            <Stat label="Réglé" value={<Money v={fees.paid} />} href="/fees" />
-            <Stat label="Reste dû" value={<Money v={fees.due} />} href="/fees" />
+            <Stat label="Cumulés" value={<Money v={fees.accrued} />} href="/settings" />
+            <Stat label="Réglé" value={<Money v={fees.paid} />} href="/settings" />
+            <Stat label="Reste dû" value={<Money v={fees.due} />} href="/settings" />
           </div>
         </section>
       )}

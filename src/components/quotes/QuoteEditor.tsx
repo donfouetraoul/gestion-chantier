@@ -169,7 +169,7 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
       </div>
 
       {picker && section && (
-        <EquipmentPicker title={`Ajouter à ${section.label || "la pièce"}`} onClose={() => setPicker(null)}
+        <EquipmentPicker title={`Ajouter à ${section.label || "la pièce"}`} counts={Object.fromEntries(section.lines.filter((l) => l.equipmentId).map((l) => [l.equipmentId, l.qty]))} onClose={() => setPicker(null)}
           onPick={(e) => patchSection(picker, (x) => {
             const same = x.lines.findIndex((l) => l.equipmentId === e.id);
             return same >= 0 ? { ...x, lines: x.lines.map((l, k) => (k === same ? { ...l, qty: l.qty + 1 } : l)) } : { ...x, lines: [...x.lines, lineFromEquipment(e)] };
