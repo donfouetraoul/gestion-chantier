@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { BackupPanel } from "@/components/BackupPanel";
+import { CompanyPanel } from "@/components/CompanyPanel";
 import { FeesPanel } from "@/components/FeesPanel";
 import { isAdminRole } from "@/lib/auth/rbac";
 import { dbErrorMessage } from "@/lib/dbErrors";
@@ -95,6 +96,7 @@ export default function SettingsPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <h1 className="text-xl font-semibold">Paramètres</h1>
+      <CompanyPanel />
       {isSuper && <FeeModeForm />}
       <FeesPanel />
       <BackupPanel who={profile.email} />

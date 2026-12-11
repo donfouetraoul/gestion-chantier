@@ -9,12 +9,12 @@ import { CatalogTab } from "@/components/quotes/CatalogTab";
 import { QuoteEditor } from "@/components/quotes/QuoteEditor";
 import { watchClients } from "@/lib/clientsDb";
 import type { Client } from "@/lib/clients";
-import { todayIso, type Project } from "@/lib/projects";
-import { watchProjects } from "@/lib/projectsDb";
+import { todayIso, type Project, type ProjectFinance } from "@/lib/projects";
+import { watchFinances, watchProjects } from "@/lib/projectsDb";
 import {
   QUOTE_STATUS_LABELS, QUOTE_STATUS_STYLES, nextQuoteNumber, newQuote, type Quote, type QuoteDraft,
 } from "@/lib/quotes";
-import { createQuote, deleteQuote, fetchProjectRooms, saveQuote, setQuoteStatus, watchQuotes } from "@/lib/quotesDb";
+import { applyQuoteToProject, createQuote, deleteQuote, fetchProjectRooms, saveQuote, setQuoteStatus, watchQuotes } from "@/lib/quotesDb";
 import { dbErrorMessage } from "@/lib/dbErrors";
 import { formatEuros } from "@/lib/users";
 
@@ -26,6 +26,7 @@ export default function QuotesPage() {
   const [tab, setTab] = useState<Tab>("quotes");
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [finances, setFinances] = useState<Record<string, ProjectFinance>>({});
   const [clients, setClients] = useState<Client[]>([]);
   const [editing, setEditing] = useState<Editing>(null);
   const [creating, setCreating] = useState(false);
@@ -38,7 +39,7 @@ export default function QuotesPage() {
   const uid = ready ? state.profile.uid : "";
   useEffect(() => {
     if (!role) return;
-    const subs = [watchQuotes(setQuotes, (e) => setError(dbErrorMessage(e, "Lecture des devis"))), watchProjects(role, uid, setProjects), watchClients(setClients)];
+    const subs = [watchQuotes(setQuotes, (e) => setError(dbErrorMessage(e, "Lecture des devis"))), watchProjects(role, uid, setProjects), watchClients(setClients), watchFinances(setFinances)];
     return () => subs.forEach((u) => u());
   }, [role, uid]);
 
@@ -86,6 +87,9 @@ export default function QuotesPage() {
     return (
       <QuoteEditor
         initial={editing.draft} id={editing.id} issuer={profile.displayName}
+        project={projects.find((p) => p.id === editing.draft.projectId) ?? null}
+        finance={finances[editing.draft.projectId]}
+        onApply={(quoteId, plan, projectMaterialIncluded) => applyQuoteToProject(quoteId, editing.draft.projectId, plan.finance, plan.materialIncluded, projectMaterialIncluded)}
         onBack={() => setEditing(null)}
         onSave={async (d, id) => { if (id) { await saveQuote(id, d); return id; } return createQuote(d, profile.uid); }}
         onSent={async (id) => { const cur = quotes.find((q) => q.id === id); if (!cur || cur.status === "draft") await setQuoteStatus(id, "sent"); }}
