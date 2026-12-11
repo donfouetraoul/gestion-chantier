@@ -8,6 +8,8 @@ import { InstallButton } from "./InstallButton";
 import { NetworkStatus } from "./NetworkStatus";
 import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "./ThemeToggle";
+import { CompanyLogo } from "@/components/CompanyLogo";
+import { useCompany } from "@/lib/useCompany";
 import { CURRENT_PHASE, ROLE_LABELS, navForRole, type NavItem } from "@/lib/auth/rbac";
 import type { UserProfile } from "@/types/user";
 
@@ -26,6 +28,7 @@ const ICONS: Record<NavItem["icon"], LucideIcon> = {
 };
 
 export function AppShell({ profile, children }: { profile: UserProfile; children: ReactNode }) {
+  const company = useCompany();
   const pathname = usePathname();
   const { signOut } = useAuth();
   const items = navForRole(profile.role);
@@ -60,7 +63,7 @@ export function AppShell({ profile, children }: { profile: UserProfile; children
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
       <aside className="hidden border-r border-slate-200 bg-white p-3 md:flex md:flex-col dark:border-slate-800 dark:bg-slate-900">
-        <div className="px-3 py-4 text-lg font-bold text-brand-600">Chantier Djince</div>
+        <div className="flex items-center gap-2 px-3 py-4 text-lg font-bold text-brand-600"><CompanyLogo logo={company.logo} name={company.name} size={36} /><span className="truncate">{company.name}</span></div>
         <nav aria-label="Navigation principale" className="flex flex-1 flex-col gap-1">
           {items.map((i) => link(i, false))}
         </nav>
@@ -68,10 +71,13 @@ export function AppShell({ profile, children }: { profile: UserProfile; children
 
       <div className="flex min-h-dvh flex-col pb-52 md:pb-0">
         <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-          <Link href="/profile" aria-label="Mon profil" className="min-w-0">
-            <p className="truncate text-sm font-medium">{profile.displayName}</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{ROLE_LABELS[profile.role]}</p>
-          </Link>
+          <div className="flex min-w-0 items-center gap-2">
+            <CompanyLogo logo={company.logo} name={company.name} size={36} className="md:hidden" />
+            <Link href="/profile" aria-label="Mon profil" className="min-w-0">
+              <p className="truncate text-sm font-medium">{profile.displayName}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{ROLE_LABELS[profile.role]}</p>
+            </Link>
+          </div>
           <div className="flex items-center gap-2">
             <InstallButton short />
             <NotificationBell profile={profile} />

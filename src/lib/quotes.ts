@@ -1,7 +1,7 @@
 import { formatAddress, type Client } from "@/lib/clients";
 import { formatEuros } from "@/lib/users";
 import type { Equipment } from "@/lib/catalog";
-import type { Project } from "@/lib/projects";
+import { validateFinance, type Project, type ProjectFinance } from "@/lib/projects";
 import type { Room } from "@/lib/rooms";
 
 export const QUOTE_STATUSES = ["draft", "sent", "accepted", "refused"] as const;
@@ -54,6 +54,8 @@ export interface Quote {
   globalLabourCents: number;
   notes: string;
   totalCents: number;
+  appliedAt?: string; // date à laquelle le montant a été appliqué au projet (facturation)
+  appliedCents?: number;
 }
 
 export type QuoteDraft = Omit<Quote, "id">;
@@ -183,4 +185,22 @@ export function mailtoLink(to: string, subject: string, body: string): string {
 
 export function isValidEmail(s: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
+}
+
+export interface BillingPlan { finance: ProjectFinance; error: string | null; previousBilled: number; materialIncluded: boolean }
+
+/**
+ * Devis accepté → montant facturé du projet : le total TTC du devis devient « montant facturé » ; si le matériel est fourni,
+ * le total des équipements devient le « matériel » (exclu de la base des frais de maintenance). L'acompte et les échéances existants sont conservés.
+ */
+export function planQuoteBilling(quote: Pick<Quote, "sections" | "globalLabourCents">, project: Pick<Project, "status">, current: ProjectFinance | undefined, materialProvided: boolean): BillingPlan {
+  const billed = quoteTotal(quote);
+  const material = materialProvided ? Math.min(equipmentTotal(quote), billed) : 0;
+  const base = current ?? { billedAmount: 0, depositAmount: 0, materialAmount: 0, installments: [] };
+  const finance: ProjectFinance = { billedAmount: billed, depositAmount: base.depositAmount, materialAmount: material, installments: base.installments };
+  let error: string | null = null;
+  if (project.status === "invoiced") error = "Le projet est déjà « Facturé » : ses frais de maintenance sont calculés. Repassez-le à « Terminé » avant de changer le montant.";
+  else if (billed <= 0) error = "Le total du devis est à 0 : rien à facturer.";
+  else error = validateFinance(finance);
+  return { finance, error, previousBilled: base.billedAmount, materialIncluded: materialProvided };
 }

@@ -1,3 +1,5 @@
+import { DEFAULT_COMPANY, formatSiret, type Company } from "@/lib/company";
+import type { JpegImage } from "@/lib/logoImage";
 import { PAGE, PdfDoc, wrapText, type RGB } from "@/lib/pdf";
 import { equipmentTotal, formatQty, labourTotal, lineTotal, quoteTotal, sectionTotal, type Quote } from "@/lib/quotes";
 import { formatEuros } from "@/lib/users";
@@ -10,20 +12,34 @@ const M = 40; // marge
 const R = PAGE.w - M;
 const COL = { qty: 330, unit: 395, pu: 470, total: R };
 
-/** Génère le PDF du devis (prix TTC). `issuer` = nom affiché en en-tête (ex. nom de l'administrateur). */
-export function buildQuotePdf(q: Quote, issuer = ""): Uint8Array {
+/** Génère le PDF du devis (prix TTC) avec l'en-tête de l'entreprise (logo, nom, SIRET, coordonnées) et ses conditions de paiement. */
+export function buildQuotePdf(q: Quote, company: Company = DEFAULT_COMPANY, logo: JpegImage | null = null): Uint8Array {
   const doc = new PdfDoc();
   let y = M;
   const bottom = PAGE.h - 55;
   const ensure = (h: number) => { if (y + h > bottom) { doc.addPage(); y = M; } };
 
-  // En-tête
-  doc.text(M, y + 18, "DEVIS", { size: 24, bold: true, color: ORANGE });
-  doc.text(R, y + 8, q.number, { size: 12, bold: true, align: "right" });
-  doc.text(R, y + 22, `Date : ${formatDateFr(q.date)}`, { size: 9, color: GREY, align: "right" });
-  doc.text(R, y + 34, `Valable ${q.validityDays} jours`, { size: 9, color: GREY, align: "right" });
-  if (issuer) doc.text(M, y + 34, issuer, { size: 10, color: GREY });
-  y += 52;
+  // En-tête : logo + entreprise à gauche, devis à droite
+  const LOGO = 58;
+  let tx = M;
+  if (logo) {
+    const ratio = logo.width / logo.height;
+    const w = ratio >= 1 ? LOGO : LOGO * ratio;
+    const h = ratio >= 1 ? LOGO / ratio : LOGO;
+    doc.image(logo, M, y, w, h);
+    tx = M + LOGO + 10;
+  }
+  const id = [
+    company.siret ? `SIRET ${formatSiret(company.siret)}` : "", company.phone ? `Tél. ${company.phone}` : "", company.email,
+    ...wrapText(company.address, 8.5, 250),
+  ].filter(Boolean);
+  doc.text(tx, y + 12, company.name, { size: 15, bold: true, color: ORANGE });
+  id.forEach((l, i) => doc.text(tx, y + 25 + i * 11, l, { size: 8.5, color: GREY }));
+  doc.text(R, y + 12, "DEVIS", { size: 20, bold: true, align: "right" });
+  doc.text(R, y + 27, q.number, { size: 11, bold: true, align: "right" });
+  doc.text(R, y + 40, `Date : ${formatDateFr(q.date)}`, { size: 9, color: GREY, align: "right" });
+  doc.text(R, y + 52, `Valable ${q.validityDays} jours`, { size: 9, color: GREY, align: "right" });
+  y += Math.max(LOGO, 25 + id.length * 11) + 16;
 
   // Client
   const addr = wrapText(q.client.address, 9, 230);
@@ -112,6 +128,15 @@ export function buildQuotePdf(q: Quote, issuer = ""): Uint8Array {
     y += 8;
   }
 
+  if (company.paymentTerms.trim()) {
+    const lines = wrapText(company.paymentTerms, 9, R - M);
+    ensure(24);
+    doc.text(M, y + 10, "Conditions de paiement", { size: 9, bold: true, color: GREY });
+    y += 16;
+    for (const l of lines) { ensure(12); doc.text(M, y + 9, l, { size: 9 }); y += 11; }
+    y += 8;
+  }
+
   ensure(40);
   doc.text(M, y + 12, "Bon pour accord (date, signature) :", { size: 9, color: GREY });
   doc.line(M + 175, y + 28, M + 400, y + 28, [150, 150, 150]);
@@ -119,7 +144,7 @@ export function buildQuotePdf(q: Quote, issuer = ""): Uint8Array {
   // Pied de page + numéros
   const total = doc.pageCount;
   for (let i = 0; i < total; i++) {
-    doc.text(M, PAGE.h - 28, `${q.number} — montants en euros, toutes taxes comprises`, { size: 8, color: GREY, page: i });
+    doc.text(M, PAGE.h - 28, `${company.name}${company.siret ? ` — SIRET ${formatSiret(company.siret)}` : ""} — ${q.number} — montants en euros TTC`, { size: 8, color: GREY, page: i });
     doc.text(R, PAGE.h - 28, `Page ${i + 1} / ${total}`, { size: 8, color: GREY, align: "right", page: i });
   }
   return doc.build();

@@ -1,7 +1,9 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Mail, Share2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import type { Company } from "@/lib/company";
+import { logoForPdf } from "@/lib/logoImage";
 import { buildQuotePdf } from "@/lib/quotePdf";
 import { clientMailto, downloadPdf, pdfFile, sharePdf } from "@/lib/quoteShare";
 import { isValidEmail, type Quote } from "@/lib/quotes";
@@ -9,8 +11,16 @@ import { isValidEmail, type Quote } from "@/lib/quotes";
 const btn = "flex w-full items-center gap-3 rounded-xl border border-slate-300 px-4 py-3 text-left text-sm dark:border-slate-700";
 
 /** Génère le PDF puis propose : partager (feuille du téléphone), ouvrir l'e-mail adressé au client, télécharger. */
-export function SendQuoteDialog({ quote, issuer, onClose, onSent }: { quote: Quote; issuer: string; onClose: () => void; onSent: () => void }) {
-  const file = useMemo(() => pdfFile(quote, buildQuotePdf(quote, issuer)), [quote, issuer]);
+export function SendQuoteDialog({ quote, company, issuer, onClose, onSent }: { quote: Quote; company: Company; issuer: string; onClose: () => void; onSent: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const logo = await logoForPdf(company.logo);
+      if (alive) setFile(pdfFile(quote, buildQuotePdf(quote, company, logo)));
+    })();
+    return () => { alive = false; };
+  }, [quote, company]);
   const [info, setInfo] = useState<string | null>(null);
   const mail = clientMailto(quote, issuer);
   const email = quote.client.email.trim();
@@ -18,7 +28,7 @@ export function SendQuoteDialog({ quote, issuer, onClose, onSent }: { quote: Quo
 
   return (
     <Modal title={`Envoyer le devis ${quote.number}`} onClose={onClose}>
-      <div className="space-y-3 text-sm">
+      {!file ? <p role="status" className="text-sm">Préparation du PDF…</p> : <div className="space-y-3 text-sm">
         <p>PDF prêt : <strong>{file.name}</strong> ({Math.max(1, Math.round(file.size / 1024))} Ko).</p>
         {hasEmail
           ? <p>Destinataire : <strong>{email}</strong></p>
@@ -44,7 +54,7 @@ export function SendQuoteDialog({ quote, issuer, onClose, onSent }: { quote: Quo
 
         {info && <p role="status" className="rounded-lg bg-slate-100 p-3 dark:bg-slate-800">{info}</p>}
         <div className="flex justify-end"><button type="button" onClick={onClose} className="rounded-lg border px-4 py-2">Fermer</button></div>
-      </div>
+      </div>}
     </Modal>
   );
 }

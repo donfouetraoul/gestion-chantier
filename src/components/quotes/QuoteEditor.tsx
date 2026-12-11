@@ -4,25 +4,33 @@ import { ArrowLeft, ChevronDown, ChevronRight, Plus, Send, Trash2 } from "lucide
 import { Amount } from "@/components/ui/Amount";
 import { EquipmentPicker } from "@/components/quotes/EquipmentPicker";
 import { MoneyInput, QtyField } from "@/components/quotes/NumberInputs";
+import { Modal } from "@/components/ui/Modal";
 import { SendQuoteDialog } from "@/components/quotes/SendQuoteDialog";
 import {
   QUOTE_STATUS_LABELS, QUOTE_STATUSES, emptySection, equipmentTotal, freeLine, isValidEmail, labourTotal, lineFromEquipment, lineTotal,
-  quoteTotal, sectionTotal, validateQuote, withTotal, type Quote, type QuoteDraft, type QuoteLine, type QuoteSection, type QuoteStatus,
+  planQuoteBilling, quoteTotal, sectionTotal, validateQuote, withTotal, type Quote, type QuoteDraft, type QuoteLine, type QuoteSection, type QuoteStatus,
 } from "@/lib/quotes";
 import { dbErrorMessage } from "@/lib/dbErrors";
+import { useCompany } from "@/lib/useCompany";
+import { formatDateFr, type Project, type ProjectFinance } from "@/lib/projects";
 import { formatEuros } from "@/lib/users";
 
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-900";
 
-export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
+export function QuoteEditor({ initial, id, issuer, project, finance, onSave, onBack, onSent, onApply }: {
   initial: QuoteDraft;
   id: string | null;
   issuer: string;
+  /** Projet du devis et sa finance (pour « Appliquer au projet »). */
+  project: Project | null;
+  finance: ProjectFinance | undefined;
   /** Enregistre le devis et renvoie son identifiant. */
   onSave: (d: QuoteDraft, id: string | null) => Promise<string>;
   onBack: () => void;
   onSent: (id: string) => Promise<void>;
+  onApply: (quoteId: string, plan: ReturnType<typeof planQuoteBilling>, projectMaterialIncluded: boolean) => Promise<void>;
 }) {
+  const company = useCompany();
   const [q, setQ] = useState<QuoteDraft>(initial);
   const [savedId, setSavedId] = useState<string | null>(id);
   const [openId, setOpenId] = useState<string | null>(initial.sections[0]?.id ?? null); // une seule pièce ouverte à la fois
@@ -30,6 +38,10 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
   const [sending, setSending] = useState<Quote | null>(null);
   const [errors, setErrors] = useState<ReturnType<typeof validateQuote>>({});
   const [busy, setBusy] = useState(false);
+  const [billing, setBilling] = useState(false);
+  const [materialProvided, setMaterialProvided] = useState(project?.materialIncluded ?? false);
+  const [billErr, setBillErr] = useState<string | null>(null);
+  const [applied, setApplied] = useState<{ at: string; cents: number } | null>(initial.appliedAt ? { at: initial.appliedAt, cents: initial.appliedCents ?? 0 } : null);
   const [fail, setFail] = useState<string | null>(null);
 
   const patchSection = (sid: string, f: (s: QuoteSection) => QuoteSection) =>
@@ -156,6 +168,18 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
         <label className="block space-y-1 text-sm"><span>Notes (conditions, délais…)</span><textarea className={input} rows={3} value={q.notes} onChange={(e) => setQ({ ...q, notes: e.target.value })} /></label>
       </div>
 
+      {q.status === "accepted" && project && (
+        <div className="space-y-2 rounded-xl border border-emerald-500 bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
+          <p className="font-medium">Devis accepté : facturation du projet « {project.name} »</p>
+          {applied
+            ? <p>Montant appliqué le {formatDateFr(applied.at)} : <Amount className="font-semibold">{formatEuros(applied.cents)}</Amount>.</p>
+            : <p>Le total du devis peut devenir le montant facturé du projet, sans ressaisie.</p>}
+          <button type="button" disabled={busy} onClick={() => { setBillErr(null); setBilling(true); }} className="rounded-lg bg-emerald-700 px-4 py-2 font-medium text-white disabled:opacity-60">
+            {applied ? "Réappliquer au projet" : "Appliquer au projet"}
+          </button>
+        </div>
+      )}
+
       <div className="space-y-1 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800">
         <p className="flex justify-between"><span>Équipements</span><Amount>{formatEuros(equipmentTotal(q))}</Amount></p>
         <p className="flex justify-between"><span>Main d'œuvre</span><Amount>{formatEuros(labourTotal(q))}</Amount></p>
@@ -175,7 +199,35 @@ export function QuoteEditor({ initial, id, issuer, onSave, onBack, onSent }: {
             return same >= 0 ? { ...x, lines: x.lines.map((l, k) => (k === same ? { ...l, qty: l.qty + 1 } : l)) } : { ...x, lines: [...x.lines, lineFromEquipment(e)] };
           })} />
       )}
-      {sending && <SendQuoteDialog quote={sending} issuer={issuer} onClose={() => setSending(null)} onSent={() => { void onSent(sending.id); setQ((p) => ({ ...p, status: p.status === "draft" ? "sent" : p.status })); }} />}
+      {billing && project && (() => {
+        const plan = planQuoteBilling(q, project, finance, materialProvided);
+        return (
+          <Modal title="Appliquer le devis au projet" onClose={() => setBilling(false)}>
+            <div className="space-y-3 text-sm">
+              <p>Montant facturé du projet : <Amount>{formatEuros(plan.previousBilled)}</Amount> → <strong><Amount>{formatEuros(plan.finance.billedAmount)}</Amount></strong> TTC.</p>
+              <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={materialProvided} onChange={(e) => setMaterialProvided(e.target.checked)} />
+                <span>Le matériel est fourni par {company.name} : il est compté pour <Amount>{formatEuros(plan.finance.materialAmount)}</Amount> et exclu de la base des frais de maintenance.</span></label>
+              <p className="text-slate-500">L'acompte et les échéances déjà saisis sont conservés. Le statut du projet ne change pas.</p>
+              {(plan.error || billErr) && <p role="alert" className="text-red-600 dark:text-red-400">{plan.error ?? billErr}</p>}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setBilling(false)} className="rounded-lg border px-4 py-2">Annuler</button>
+                <button type="button" disabled={!!plan.error || busy} className="rounded-lg bg-emerald-700 px-4 py-2 font-medium text-white disabled:opacity-60"
+                  onClick={async () => {
+                    setBillErr(null);
+                    const nid = await save();
+                    if (!nid) { setBilling(false); return; }
+                    try {
+                      await onApply(nid, plan, project.materialIncluded);
+                      setApplied({ at: new Date().toISOString().slice(0, 10), cents: plan.finance.billedAmount });
+                      setBilling(false);
+                    } catch (e) { setBillErr(dbErrorMessage(e, "Application au projet")); }
+                  }}>Appliquer</button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
+      {sending && <SendQuoteDialog quote={sending} company={company} issuer={issuer} onClose={() => setSending(null)} onSent={() => { void onSent(sending.id); setQ((p) => ({ ...p, status: p.status === "draft" ? "sent" : p.status })); }} />}
     </div>
   );
 }

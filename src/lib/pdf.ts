@@ -72,6 +72,7 @@ const col = (c: RGB) => c.map((v) => n2(v / 255)).join(" ");
 
 export class PdfDoc {
   private pages: string[][] = [[]];
+  private images: { bytes: Uint8Array; width: number; height: number }[] = [];
 
   get pageCount() { return this.pages.length; }
   addPage() { this.pages.push([]); }
@@ -91,6 +92,12 @@ export class PdfDoc {
     this.cur().push(`${col(fill)} rg ${n2(x)} ${n2(PAGE.h - y - h)} ${n2(w)} ${n2(h)} re f`);
   }
 
+  /** Image JPEG placée dans le rectangle (x, y depuis le haut, largeur, hauteur). */
+  image(img: { bytes: Uint8Array; width: number; height: number }, x: number, y: number, w: number, h: number) {
+    this.images.push(img);
+    this.cur().push(`q ${n2(w)} 0 0 ${n2(h)} ${n2(x)} ${n2(PAGE.h - y - h)} cm /Im${this.images.length} Do Q`);
+  }
+
   line(x1: number, y1: number, x2: number, y2: number, color: RGB = [200, 200, 200], width = 0.5) {
     this.cur().push(`${col(color)} RG ${n2(width)} w ${n2(x1)} ${n2(PAGE.h - y1)} m ${n2(x2)} ${n2(PAGE.h - y2)} l S`);
   }
@@ -103,11 +110,17 @@ export class PdfDoc {
     const pagesRoot = add(""); // 2
     const f1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
     const f2 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+    const imgRefs = this.images.map((im, i) => {
+      let bin = "";
+      for (let k = 0; k < im.bytes.length; k++) bin += String.fromCharCode(im.bytes[k]);
+      return `/Im${i + 1} ${add(`<< /Type /XObject /Subtype /Image /Width ${im.width} /Height ${im.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bin.length} >>\nstream\n${bin}\nendstream`)} 0 R`;
+    });
+    const xobjects = imgRefs.length ? ` /XObject << ${imgRefs.join(" ")} >>` : "";
     const kids: number[] = [];
     for (const ops of this.pages) {
       const stream = ops.join("\n");
       const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
-      kids.push(add(`<< /Type /Page /Parent ${pagesRoot} 0 R /MediaBox [0 0 ${n2(PAGE.w)} ${n2(PAGE.h)}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${content} 0 R >>`));
+      kids.push(add(`<< /Type /Page /Parent ${pagesRoot} 0 R /MediaBox [0 0 ${n2(PAGE.w)} ${n2(PAGE.h)}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${xobjects} >> /Contents ${content} 0 R >>`));
     }
     objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesRoot} 0 R >>`;
     objs[pagesRoot - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
