@@ -8,7 +8,7 @@ import {
   type Contract, type ContractData, type ContractFinance, type Frequency, type Intervention, type InterventionStatus, type PaymentMode, type ScheduleItem,
 } from "@/lib/contracts";
 import { computeCharge } from "@/lib/ledger";
-import { getPercent } from "@/lib/ledgerDb";
+import { getFeeSettings } from "@/lib/ledgerDb";
 import { todayIso } from "@/lib/projects";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -167,12 +167,13 @@ export async function markInstallmentPaid(c: Contract, f: ContractFinance, index
   const item = f.schedule[index];
   if (!item || item.paidAt) return;
   const { db } = getFirebase();
-  const percent = await getPercent();
+  const fees = await getFeeSettings();
+  const percent = fees.percent;
   const schedule = f.schedule.map((s, k) => (k === index ? { ...s, paidAt: todayIso() } : s));
   const batch = writeBatch(db);
   batch.update(doc(db, "contractFinance", c.id), { schedule, updatedAt: serverTimestamp() });
   const ch = computeCharge(item.amount, 0, false, percent);
-  if (ch.amount > 0) {
+  if (ch.amount > 0 && fees.mode === "percent") {
     batch.set(doc(db, "maintenanceLedger", `c_${c.id}_${item.dueDate}`), {
       sourceType: "contract", sourceId: c.id, sourceName: `${c.clientName} — ${c.equipment}`.slice(0, 200), kind: "charge", date: todayIso(),
       ...ch, dueDate: item.dueDate, note: "Échéance de contrat encaissée", createdBy: uid, createdAt: serverTimestamp(),

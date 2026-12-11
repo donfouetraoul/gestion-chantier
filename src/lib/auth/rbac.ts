@@ -88,9 +88,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/maintenance", label: "Entretien", icon: "maintenance", roles: ["superadmin", "admin", "manager", "worker"], phase: 9 },
   { href: "/quotes", label: "Devis", icon: "quotes", roles: ["superadmin", "admin"], phase: 12 },
   { href: "/finance", label: "Finances", icon: "finance", roles: ["superadmin", "admin"], phase: 7 },
-  { href: "/fees", label: "Frais appli", icon: "fees", roles: ["superadmin", "admin"], phase: 8 },
   { href: "/users", label: "Accès", icon: "users", roles: ["superadmin", "admin"], phase: 1 },
-  { href: "/settings", label: "Paramètres", icon: "settings", roles: ["superadmin"], phase: 8 },
+  { href: "/settings", label: "Paramètres", icon: "settings", roles: ["superadmin", "admin"], phase: 8 },
 ];
 
 export function navForRole(role: Role): NavItem[] {

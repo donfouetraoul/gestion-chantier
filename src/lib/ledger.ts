@@ -10,6 +10,62 @@ export type LedgerSource = "project" | "contract" | "account";
 export const KIND_LABELS: Record<LedgerKind, string> = { charge: "Frais calculés", reversal: "Annulation", adjustment: "Recalcul", payment: "Règlement" };
 export const DEFAULT_PERCENT = 2;
 
+/** Mode de facturation des frais : pourcentage des projets/contrats, ou forfait mensuel / annuel. */
+export type FeeMode = "percent" | "monthly" | "annual";
+export const FEE_MODE_LABELS: Record<FeeMode, string> = { percent: "Pourcentage", monthly: "Forfait mensuel", annual: "Forfait annuel" };
+
+export interface FeeSettings {
+  mode: FeeMode;
+  percent: number;
+  flatAmount: number; // centimes TTC par période (forfait)
+  start: string; // première période facturée : AAAA-MM
+}
+export const DEFAULT_FEE_SETTINGS: FeeSettings = { mode: "percent", percent: DEFAULT_PERCENT, flatAmount: 0, start: "" };
+
+export function parseFeeSettings(d: Record<string, unknown> | undefined): FeeSettings {
+  const mode = d?.feeMode === "monthly" || d?.feeMode === "annual" ? d.feeMode : "percent";
+  return {
+    mode,
+    percent: typeof d?.maintenancePercent === "number" ? d.maintenancePercent : DEFAULT_PERCENT,
+    flatAmount: typeof d?.feeFlatAmount === "number" && d.feeFlatAmount >= 0 ? d.feeFlatAmount : 0,
+    start: typeof d?.feeStart === "string" && /^\d{4}-\d{2}$/.test(d.feeStart) ? d.feeStart : "",
+  };
+}
+
+export function isFlat(mode: FeeMode): boolean { return mode === "monthly" || mode === "annual"; }
+
+/** Périodes à facturer de `start` (AAAA-MM) jusqu'à `today` (AAAA-MM-JJ) : « AAAA-MM » (mensuel) ou « AAAA » (annuel). Max 120. */
+export function duePeriods(mode: FeeMode, start: string, today: string): string[] {
+  if (!isFlat(mode) || !/^\d{4}-\d{2}$/.test(start)) return [];
+  const out: string[] = [];
+  const sy = Number(start.slice(0, 4));
+  const ty = Number(today.slice(0, 4));
+  const tm = Number(today.slice(5, 7));
+  if (mode === "annual") {
+    for (let y = sy; y <= ty && out.length < 120; y++) out.push(String(y));
+    return out;
+  }
+  let y = sy;
+  let m = Number(start.slice(5, 7));
+  while ((y < ty || (y === ty && m <= tm)) && out.length < 120) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+    m += 1;
+    if (m > 12) { m = 1; y += 1; }
+  }
+  return out;
+}
+
+/** Périodes dues et pas encore inscrites au journal. */
+export function missingPeriods(mode: FeeMode, start: string, today: string, entries: Pick<LedgerEntryLike, "sourceId" | "dueDate">[]): string[] {
+  const have = new Set(entries.filter((e) => e.sourceId === "forfait").map((e) => e.dueDate));
+  return duePeriods(mode, start, today).filter((p) => !have.has(p));
+}
+interface LedgerEntryLike { sourceId: string; dueDate?: string }
+
+export const flatEntryId = (period: string) => `f_${period}`;
+export const flatDate = (period: string) => (period.length === 4 ? `${period}-01-01` : `${period}-01`);
+export const flatLabel = (mode: FeeMode) => (mode === "monthly" ? "Forfait mensuel" : "Forfait annuel");
+
 export interface LedgerEntry {
   id: string;
   sourceType: LedgerSource;
@@ -23,6 +79,7 @@ export interface LedgerEntry {
   percent: number;
   amount: number;
   note: string;
+  dueDate?: string; // période d'un forfait (AAAA-MM ou AAAA)
   createdAt: number; // millisecondes (tri)
 }
 
@@ -92,7 +149,7 @@ export function ledgerToCsv(entries: LedgerEntry[]): string {
   const eur = (c: number) => (c / 100).toFixed(2).replace(".", ",");
   const head = ["Date", "Type", "Source", "Nom", "TTC facturé (€)", "Matériel exclu (€)", "Base (€)", "Taux (%)", "Montant (€)", "Note"];
   const rows = [...entries].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt).map((e) => [
-    e.date, KIND_LABELS[e.kind], e.sourceType === "project" ? "Projet" : e.sourceType === "contract" ? "Contrat" : "Compte", e.sourceName,
+    e.date, KIND_LABELS[e.kind], e.sourceType === "project" ? "Projet" : e.sourceType === "contract" ? "Contrat" : e.sourceId === "forfait" ? "Forfait" : "Compte", e.sourceName,
     e.kind === "payment" ? "" : eur(e.billedAmount), e.kind === "payment" ? "" : eur(e.materialAmount), e.kind === "payment" ? "" : eur(e.baseAmount),
     e.kind === "payment" ? "" : String(e.percent).replace(".", ","), eur(e.amount), e.note,
   ]);
