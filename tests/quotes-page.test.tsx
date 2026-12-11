@@ -84,7 +84,7 @@ describe("Devis", () => {
     const pick = () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Prise 2P\+T/ }));
     pick();
     pick(); // 2e clic → quantité 2
-    fireEvent.click(screen.getByRole("button", { name: "Terminé" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Terminé/ }));
     expect(screen.getByLabelText(/Quantité Prise/)).toHaveValue("2");
 
     fireEvent.change(screen.getByLabelText("Main d'œuvre Salon (€ TTC)"), { target: { value: "200" } });
@@ -168,12 +168,44 @@ describe("Droits, pièces repliables, quantités", () => {
     const dlg = () => within(screen.getByRole("dialog"));
     fireEvent.click(dlg().getByRole("button", { name: /Prise 2P\+T/ }));
     fireEvent.click(dlg().getByRole("button", { name: /Câble 2,5/ }));
-    fireEvent.click(dlg().getByRole("button", { name: "Terminé" }));
+    fireEvent.click(dlg().getByRole("button", { name: /^Terminé/ }));
     const sel = screen.getByLabelText(/Quantité Prise/) as HTMLSelectElement;
     expect(sel.tagName).toBe("SELECT");
     expect(sel.options).toHaveLength(11); // 1…10 + « Autre… »
     fireEvent.change(sel, { target: { value: "7" } });
     expect(screen.getByLabelText(/Quantité Prise/)).toHaveValue("7");
     expect((screen.getByLabelText(/Quantité Câble/) as HTMLElement).tagName).toBe("INPUT");
+  });
+});
+
+describe("Sélecteur d'équipements", () => {
+  const open = async () => {
+    render(<QuotesPage />);
+    act(() => { h.quotes!([]); h.projects!([{ id: "p1", name: "R", clientId: "c1", clientName: "D", street: "", zip: "", city: "", archived: false }]); });
+    fireEvent.click(screen.getByRole("button", { name: /Nouveau devis/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    await screen.findByDisplayValue("Salon");
+    fireEvent.click(screen.getByRole("button", { name: /Équipement du catalogue/ }));
+    act(() => h.equip!([
+      equip(), equip({ id: "e2", name: "Câble 2,5", category: "Câbles", brand: "", unit: "mètre" }),
+      equip({ id: "e3", name: "Mitigeur", category: "Plomberie", brand: "" }),
+    ]));
+    return within(screen.getByRole("dialog"));
+  };
+  it("filtre par catégorie (seules les catégories du catalogue sont proposées)", async () => {
+    const dlg = await open();
+    expect(dlg.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Toutes", "Électricité", "Câbles", "Plomberie"]);
+    fireEvent.click(dlg.getByRole("radio", { name: "Plomberie" }));
+    expect(dlg.getByText("Mitigeur")).toBeTruthy();
+    expect(dlg.queryByText("Câble 2,5")).toBeNull();
+    fireEvent.click(dlg.getByRole("radio", { name: "Toutes" }));
+    expect(dlg.getByText("Câble 2,5")).toBeTruthy();
+  });
+  it("retour visuel : pastille ×n sur l'équipement ajouté, compteur sur « Terminé » (bouton en haut)", async () => {
+    const dlg = await open();
+    fireEvent.click(dlg.getByRole("button", { name: /^Mitigeur/ }));
+    fireEvent.click(dlg.getByRole("button", { name: /^Mitigeur/ }));
+    expect(dlg.getByText("×2")).toBeTruthy();
+    expect(dlg.getByRole("button", { name: "Terminé (2)" })).toBeTruthy();
   });
 });

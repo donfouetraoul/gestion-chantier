@@ -16,7 +16,8 @@ describe("Navigation mobile", () => {
   it("administrateur : Finances, Frais appli et Accès visibles directement dans la barre (deux lignes)", () => {
     render(<AppShell profile={profile("admin")}><p>x</p></AppShell>);
     const bar = screen.getByRole("navigation", { name: "Navigation mobile" });
-    for (const label of ["Finances", "Frais appli", "Accès", "Devis"]) expect(within(bar).getByText(label)).toBeTruthy();
+    for (const label of ["Finances", "Paramètres", "Accès", "Devis"]) expect(within(bar).getByText(label)).toBeTruthy();
+    expect(within(bar).queryByText("Frais appli")).toBeNull();
     expect(within(bar).queryByRole("button")).toBeNull();
     expect(bar.style.gridTemplateColumns).toBe("repeat(5, minmax(0px, 1fr))"); // 10 onglets = 2 lignes de 5
   });
@@ -25,11 +26,14 @@ describe("Navigation mobile", () => {
     const bar = screen.getByRole("navigation", { name: "Navigation mobile" });
     expect(within(bar).getByText("Accès")).toBeTruthy();
   });
-  it("super admin voit Paramètres, pas l'administrateur", () => {
+  it("administrateur et super admin voient Paramètres (frais de maintenance), pas le chef de chantier", () => {
     const { unmount } = render(<AppShell profile={profile("superadmin")}><p>x</p></AppShell>);
     expect(screen.getAllByText("Paramètres").length).toBeGreaterThan(0);
     unmount();
-    render(<AppShell profile={profile("admin")}><p>x</p></AppShell>);
+    const r = render(<AppShell profile={profile("admin")}><p>x</p></AppShell>);
+    expect(screen.getAllByText("Paramètres").length).toBeGreaterThan(0);
+    r.unmount();
+    render(<AppShell profile={profile("manager")}><p>x</p></AppShell>);
     expect(screen.queryByText("Paramètres")).toBeNull();
   });
 });

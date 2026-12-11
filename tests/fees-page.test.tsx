@@ -3,20 +3,21 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 
 const h = vi.hoisted(() => ({
   role: "admin" as string,
-  recordPayment: vi.fn(async () => {}), recalculateProject: vi.fn(async () => 2000), setPercent: vi.fn(async () => {}),
+  recordPayment: vi.fn(async () => {}), recalculateProject: vi.fn(async () => 2000), updateFeeSettings: vi.fn(async () => {}), generateFlatCharges: vi.fn(async () => 0),
   cb: {} as Record<string, (d: unknown) => void>,
 }));
 vi.mock("@/lib/ledgerDb", () => ({
   watchLedger: (cb: (d: unknown) => void) => { h.cb.ledger = cb; return () => {}; },
-  watchPercent: (cb: (d: unknown) => void) => { h.cb.percent = cb; cb(2); return () => {}; },
-  recordPayment: h.recordPayment, recalculateProject: h.recalculateProject, setPercent: h.setPercent,
+  watchFeeSettings: (cb: (d: unknown) => void) => { h.cb.fees = cb; cb({ mode: "percent", percent: 2, flatAmount: 0, start: "" }); return () => {}; },
+  recordPayment: h.recordPayment, recalculateProject: h.recalculateProject, updateFeeSettings: h.updateFeeSettings,
+  generateFlatCharges: h.generateFlatCharges,
 }));
 vi.mock("@/lib/projectsDb", () => ({ watchProjects: (_r: string, _u: string, cb: (d: unknown) => void) => { h.cb.projects = cb; return () => {}; } }));
 vi.mock("@/components/AuthProvider", () => ({
   useAuth: () => ({ state: { status: "ready", user: {}, profile: { uid: "me", email: "m@x.fr", displayName: "Moi", role: h.role, active: true } } }),
 }));
 
-import FeesPage from "@/app/(app)/fees/page";
+import { FeesPanel as FeesPage } from "@/components/FeesPanel";
 import SettingsPage from "@/app/(app)/settings/page";
 
 const push = (k: string, d: unknown) => act(() => h.cb[k](d));
@@ -65,9 +66,33 @@ describe("Page Frais appli", () => {
 });
 
 describe("Page Paramètres (pourcentage)", () => {
-  it("refusée à l'administrateur", () => {
+  it("l'administrateur voit les frais et la sauvegarde, mais pas les réglages du mode de facturation", () => {
     render(<SettingsPage />);
-    expect(screen.getByText(/réservé au super administrateur/i)).toBeTruthy();
+    expect(screen.getByText("Frais de maintenance application")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Sauvegarder maintenant/ })).toBeTruthy();
+    expect(screen.queryByLabelText("Pourcentage")).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Mode de facturation" })).toBeNull();
+  });
+  it("refusée au chef de chantier", () => {
+    h.role = "manager";
+    render(<SettingsPage />);
+    expect(screen.getByText(/réservé à l'administrateur/i)).toBeTruthy();
+  });
+  it("le super admin passe en forfait mensuel : montant et mois obligatoires, puis enregistrement", async () => {
+    h.role = "superadmin";
+    render(<SettingsPage />);
+    fireEvent.click(screen.getByRole("radio", { name: "Forfait mensuel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/forfait invalide/);
+    fireEvent.change(screen.getByLabelText("Montant du forfait"), { target: { value: "50,00" } });
+    fireEvent.change(screen.getByLabelText("Premier mois facturé"), { target: { value: "2026-12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(h.updateFeeSettings).toHaveBeenCalledWith({ mode: "monthly", percent: 2, flatAmount: 5000, start: "2026-12" }));
+  });
+  it("super admin : le forfait annuel est proposé aussi", () => {
+    h.role = "superadmin";
+    render(<SettingsPage />);
+    expect(screen.getByRole("radio", { name: "Forfait annuel" })).toBeTruthy();
   });
   it("le super admin modifie le taux ; valeurs invalides refusées", async () => {
     h.role = "superadmin";
@@ -76,9 +101,9 @@ describe("Page Paramètres (pourcentage)", () => {
     fireEvent.change(input, { target: { value: "150" } });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(h.setPercent).not.toHaveBeenCalled();
+    expect(h.updateFeeSettings).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: "2,5" } });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
-    await waitFor(() => expect(h.setPercent).toHaveBeenCalledWith(2.5));
+    await waitFor(() => expect(h.updateFeeSettings).toHaveBeenCalledWith({ mode: "percent", percent: 2.5 }));
   });
 });

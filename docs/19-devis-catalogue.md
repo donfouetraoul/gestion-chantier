@@ -32,3 +32,7 @@ Unitaires : catalog, quotes (calculs, arrondi, numérotation, validation, e-mail
 - Quantité : liste 1 à 10 (pièces, lots), « Autre… » ou saisie libre pour mètres, m², heures.
 - Erreurs Firebase explicites : « permission-denied » = règles non publiées → Firestore → Règles → Publier. Un catalogue vide à cause d'un refus de lecture affiche maintenant ce message au lieu de rester silencieux.
 - Rappel : `firestore.rules` doit être republié depuis la livraison du catalogue et des devis (collections `equipmentCatalog` et `quotes`). Le super admin a les mêmes droits que l'administrateur.
+
+## Évolution du 2026-12-11 : sélecteur d'équipements
+- Filtre par catégorie (puces « Toutes, Électricité, Câbles… » : seules les catégories présentes au catalogue), recherche conservée.
+- Bouton **Terminé** fixé en haut de la fenêtre, avec le nombre d'ajouts ; chaque équipement ajouté devient vert avec une pastille « ✓ ×n » (quantité dans la pièce).

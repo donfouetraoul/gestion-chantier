@@ -46,10 +46,12 @@ describe("navigation et routes", () => {
 });
 
 describe("super administrateur et administrateur", () => {
-  it("seul le super admin gère les paramètres (pourcentage de maintenance)", () => {
+  it("seul le super admin modifie les réglages ; l'administrateur consulte les frais dans Paramètres", () => {
     expect(can("superadmin", "settings.manage")).toBe(true);
     expect(can("admin", "settings.manage")).toBe(false);
-    expect(navForRole("admin").map((i) => i.href)).not.toContain("/settings");
+    expect(navForRole("admin").map((i) => i.href)).toContain("/settings");
+    expect(navForRole("admin").map((i) => i.href)).not.toContain("/fees");
+    expect(navForRole("manager").map((i) => i.href)).not.toContain("/settings");
     expect(navForRole("superadmin").map((i) => i.href)).toContain("/settings");
   });
   it("l'administrateur (chef de chantier) voit projets, équipe externe, finances et accès", () => {

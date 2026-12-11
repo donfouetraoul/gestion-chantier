@@ -207,7 +207,13 @@ service cloud.firestore {
         && (docId != 'app'
             || (request.resource.data.maintenancePercent is number
                 && request.resource.data.maintenancePercent >= 0
-                && request.resource.data.maintenancePercent <= 100));
+                && request.resource.data.maintenancePercent <= 100
+                && request.resource.data.get('feeMode', 'percent') in ['percent', 'monthly', 'annual']
+                && request.resource.data.get('feeFlatAmount', 0) is number
+                && request.resource.data.get('feeFlatAmount', 0) >= 0
+                && request.resource.data.get('feeFlatAmount', 0) <= 100000000
+                && request.resource.data.get('feeStart', '') is string
+                && request.resource.data.get('feeStart', '').size() <= 7));
     }
 
     // ---------- Clients ----------
@@ -432,6 +438,7 @@ service cloud.firestore {
         let fin = /databases/$(database)/documents/projectFinance/$(d.sourceId);
         let set = /databases/$(database)/documents/settings/app;
         return d.sourceType == 'project'
+          && (!exists(set) || get(set).data.get('feeMode', 'percent') == 'percent')
           && getAfter(prj).data.status == 'invoiced'
           && d.billedAmount == get(fin).data.billedAmount
           && d.materialAmount == (getAfter(prj).data.materialIncluded == true ? get(fin).data.get('materialAmount', 0) : 0)
@@ -445,6 +452,7 @@ service cloud.firestore {
         let fin = /databases/$(database)/documents/contractFinance/$(d.sourceId);
         let set = /databases/$(database)/documents/settings/app;
         return d.sourceType == 'contract'
+          && (!exists(set) || get(set).data.get('feeMode', 'percent') == 'percent')
           && d.get('dueDate', '') is string && d.get('dueDate', '').size() == 10
           && entryId == 'c_' + d.sourceId + '_' + d.get('dueDate', '')
           && exists(fin)
@@ -454,10 +462,21 @@ service cloud.firestore {
           && d.percent == (exists(set) ? get(set).data.get('maintenancePercent', 2) : 2)
           && math.abs(d.amount - d.baseAmount * d.percent / 100) <= 0.5;
       }
+      // Forfait mensuel (période AAAA-MM) ou annuel (AAAA) : montant = forfait en vigueur, une seule écriture par période.
+      function validFlatCharge() {
+        let d = request.resource.data;
+        let set = get(/databases/$(database)/documents/settings/app).data;
+        return d.sourceType == 'account' && d.sourceId == 'forfait'
+          && set.get('feeMode', 'percent') in ['monthly', 'annual']
+          && d.get('dueDate', '') is string
+          && d.get('dueDate', '').size() == (set.get('feeMode', 'percent') == 'monthly' ? 7 : 4)
+          && entryId == 'f_' + d.get('dueDate', '')
+          && d.amount > 0 && d.amount == set.get('feeFlatAmount', 0);
+      }
       allow read: if isAdmin();
       allow update, delete: if false;
       allow create: if isAdmin() && ledgerBase() && (
-        (request.resource.data.kind == 'charge' && (validProjectCharge() || validContractCharge()))
+        (request.resource.data.kind == 'charge' && (validProjectCharge() || validContractCharge() || validFlatCharge()))
         || (request.resource.data.kind == 'reversal' && request.resource.data.sourceType == 'project'
             && request.resource.data.amount <= 0
             && getAfter(/databases/$(database)/documents/projects/$(request.resource.data.sourceId)).data.status != 'invoiced')

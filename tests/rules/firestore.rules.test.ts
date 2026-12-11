@@ -620,3 +620,33 @@ describe("Catalogue d'équipements et devis", () => {
     await assertSucceeds(deleteDoc(doc(as("admin1"), "quotes/q1")));
   });
 });
+
+describe("Mode de facturation des frais (forfait)", () => {
+  const flat = (period: string, amount = 5000) => ({
+    sourceType: "account", sourceId: "forfait", sourceName: "Forfait mensuel", kind: "charge", date: `${period}-01`, dueDate: period,
+    billedAmount: 0, materialAmount: 0, baseAmount: 0, percent: 0, amount, note: "", createdBy: "admin1", createdAt: new Date(),
+  });
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "users/super1"), { email: "s@x.fr", displayName: "S", role: "superadmin", active: true });
+      await setDoc(doc(ctx.firestore(), "settings/app"), { maintenancePercent: 2, feeMode: "monthly", feeFlatAmount: 5000, feeStart: "2026-12" });
+    });
+  });
+  it("seul le super admin change le mode ; valeurs contrôlées", async () => {
+    await assertFails(updateDoc(doc(as("admin1"), "settings/app"), { feeMode: "annual" }));
+    await assertSucceeds(updateDoc(doc(as("super1"), "settings/app"), { feeMode: "annual", feeFlatAmount: 60000, feeStart: "2026-12" }));
+    await assertFails(updateDoc(doc(as("super1"), "settings/app"), { feeMode: "hebdo" }));
+    await assertFails(updateDoc(doc(as("super1"), "settings/app"), { feeFlatAmount: -1 }));
+  });
+  it("forfait mensuel : montant exact, identifiant f_<période>, une seule fois", async () => {
+    await assertSucceeds(setDoc(doc(as("admin1"), "maintenanceLedger/f_2026-12"), flat("2026-12")));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/f_2026-12"), flat("2026-12")));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/f_2027-01"), flat("2027-01", 9999)));
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/x_2027-02"), flat("2027-02")));
+    await assertFails(setDoc(doc(as("mgr1"), "maintenanceLedger/f_2027-03"), flat("2027-03")));
+  });
+  it("en mode forfait, plus de frais en pourcentage sur les contrats ; en mode pourcentage, pas de forfait", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "settings/app"), { maintenancePercent: 2, feeMode: "percent" }); });
+    await assertFails(setDoc(doc(as("admin1"), "maintenanceLedger/f_2026-12"), flat("2026-12")));
+  });
+});
