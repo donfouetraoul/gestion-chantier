@@ -27,6 +27,8 @@ vi.mock("@/lib/roomPlanDb", () => ({
   watchProjectPlan: (_id: string, cb: (p: unknown) => void) => { plans.push = cb; return () => {}; },
   saveRoomPlan: plans.save,
 }));
+const qs = vi.hoisted(() => ({ push: null as null | ((q: unknown[]) => void) }));
+vi.mock("@/lib/quotesDb", () => ({ watchQuotes: (cb: (q: unknown[]) => void) => { qs.push = cb; return () => {}; } }));
 vi.mock("@/lib/catalogDb", () => ({
   watchEquipment: (cb: (i: unknown[]) => void) => { cb([{ id: "e1", name: "Installation prise", category: "Prestations électricité", brand: "", reference: "", unit: "pièce", priceCents: 8000, description: "fourniture et pose", archived: false }]); return () => {}; },
 }));
@@ -199,5 +201,27 @@ describe("RoomsSection (intégration)", () => {
     const [pid, rid, plan] = plans.save.mock.calls[0] as unknown as [string, string, { lines: { name: string; qty: number; unitCents: number; description: string }[] }];
     expect([pid, rid]).toEqual(["p1", "r1"]);
     expect(plan.lines[0]).toMatchObject({ name: "Installation prise", qty: 1, unitCents: 8000, description: "fourniture et pose" });
+  });
+
+  it("fil conducteur : étapes pièces / prestations / devis et copie depuis une autre pièce", async () => {
+    render(<RoomsSection project={project} canEdit canPlan uid="u1" />);
+    show([room("r1", "Salon", { order: 1 }), room("r2", "Chambre", { order: 2 })]);
+    const guide = screen.getByLabelText("Étapes du projet");
+    expect(within(guide).getByText(/2 pièces ajoutées/)).toBeInTheDocument();
+    expect(within(guide).getByText(/Ouvrez une pièce/)).toBeInTheDocument();
+    expect(within(guide).getByRole("link", { name: /Créer le devis du projet/ }).getAttribute("href")).toMatch(/^\/quotes\/?\?project=p1$/);
+
+    const line = { id: "l", equipmentId: "e1", name: "Installation prise", description: "", unit: "pièce", qty: 2, unitCents: 8000 };
+    act(() => plans.push!({ r1: { zone: "Étage", lines: [line], labourLabel: "Main d'œuvre", labourCents: 0 } }));
+    act(() => qs.push!([{ id: "q", projectId: "p1", number: "D202600001", status: "sent" }]));
+    expect(within(guide).getByText(/1 pièce sur 2 avec prestations/)).toBeInTheDocument();
+    expect(within(guide).getByText(/D202600001 \(envoyé\)/)).toBeInTheDocument();
+    expect(within(guide).getByText(/160,00/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Chambre"));
+    fireEvent.click(screen.getAllByRole("tab", { name: /Prestations/ }).at(-1)!);
+    fireEvent.change(screen.getByLabelText("Copier depuis une autre pièce"), { target: { value: "r1" } });
+    expect(screen.getByDisplayValue("Installation prise")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Étage")).toBeInTheDocument();
   });
 });
