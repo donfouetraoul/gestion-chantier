@@ -16,6 +16,7 @@ import {
 } from "@/lib/quotes";
 import { applyQuoteToProject, createQuote, deleteQuote, fetchProjectRooms, saveQuote, setQuoteStatus, watchQuotes } from "@/lib/quotesDb";
 import { dbErrorMessage } from "@/lib/dbErrors";
+import { fetchProjectPlan } from "@/lib/roomPlanDb";
 import { useCompany } from "@/lib/useCompany";
 import { formatEuros } from "@/lib/users";
 
@@ -68,8 +69,9 @@ export default function QuotesPage() {
     if (!project) return;
     try {
       const rooms = await fetchProjectRooms(project.id);
+      const plan = await fetchProjectPlan(project.id).catch(() => ({}));
       const client = clients.find((c) => c.id === project.clientId) ?? null;
-      const draft = newQuote({ project, rooms, client, existingNumbers: quotes.map((q) => q.number), today: todayIso(), defaults: { depositPercent: company.defaultDepositPercent, intro: company.defaultIntro } });
+      const draft = newQuote({ project, rooms, client, existingNumbers: quotes.map((q) => q.number), today: todayIso(), plan, defaults: { depositPercent: company.defaultDepositPercent, intro: company.defaultIntro } });
       setCreating(false);
       setEditing({ id: null, draft });
     } catch { setError("Impossible de préparer le devis."); }

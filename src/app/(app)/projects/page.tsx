@@ -63,10 +63,10 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
       </div>
 
       <Accordion title="Pièces" defaultOpen>
-        <RoomsSection project={p} canEdit={role !== "worker"} uid={uid} me={{ uid, role, displayName: me }} users={users} externals={externals} />
+        <RoomsSection project={p} canEdit={role !== "worker"} canPlan={isAdminRole(role)} uid={uid} me={{ uid, role, displayName: me }} users={users} externals={externals} />
         {isAdminRole(role) && (
           <Link href={`/quotes/?project=${p.id}`} className="mt-2 inline-flex items-center gap-2 text-brand-700 underline dark:text-orange-400">
-            <FileText size={16} aria-hidden /> Faire un devis pour ce projet
+            <FileText size={16} aria-hidden /> Créer le devis du projet (reprend les prestations des pièces)
           </Link>
         )}
       </Accordion>

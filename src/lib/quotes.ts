@@ -1,3 +1,4 @@
+import type { ProjectPlan } from "@/lib/roomPlan";
 import { formatAddress, type Client } from "@/lib/clients";
 import { formatEuros } from "@/lib/users";
 import type { Equipment } from "@/lib/catalog";
@@ -133,14 +134,18 @@ export function validUntil(date: string, days: number): string {
 }
 
 /** Nouveau devis : une section par pièce (non archivée) du projet, infos du client copiées. */
-export function newQuote(p: { project: Project; rooms: Room[]; client: Client | null; existingNumbers: string[]; today: string; defaults?: { depositPercent?: number; intro?: string } }): QuoteDraft {
+export function newQuote(p: { project: Project; rooms: Room[]; client: Client | null; existingNumbers: string[]; today: string; plan?: ProjectPlan; defaults?: { depositPercent?: number; intro?: string } }): QuoteDraft {
   const { project, rooms, client, today } = p;
   const q: QuoteDraft = {
     number: nextQuoteNumber(p.existingNumbers, today),
     projectId: project.id, projectName: project.name, clientId: project.clientId,
     client: client ? clientSnapshot(client) : { name: project.clientName, contactName: "", email: "", phone: "", address: formatAddress(project) },
     title: project.name, date: today, validityDays: 30, status: "draft",
-    sections: rooms.filter((r) => !r.archived).sort((a, b) => a.order - b.order).map((r) => emptySection(r.label, r.id)),
+    sections: rooms.filter((r) => !r.archived).sort((a, b) => a.order - b.order).map((r) => {
+      const s = emptySection(r.label, r.id);
+      const pl = p.plan?.[r.id];
+      return pl ? { ...s, zone: pl.zone, lines: pl.lines.map((l) => ({ ...l, id: newId() })), labourLabel: pl.labourLabel || s.labourLabel, labourCents: pl.labourCents } : s;
+    }),
     globalLabourLabel: "Main d'œuvre générale", globalLabourCents: 0, notes: "",
     intro: p.defaults?.intro ?? "", revision: 0, durationDays: 0, depositPercent: p.defaults?.depositPercent ?? 0, totalCents: 0,
   };
