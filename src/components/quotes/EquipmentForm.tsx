@@ -40,6 +40,8 @@ export function EquipmentForm({ initial, onSubmit, onCancel }: {
         <label className="block space-y-1 text-sm"><span>Unité</span>
           <select className={input} value={d.unit} onChange={(e) => set("unit", e.target.value)}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>{err("unit")}</label>
       </div>
+      <label className="block space-y-1 text-sm"><span>Description (affichée sur le devis après le nom)</span>
+        <textarea className={input} rows={3} value={d.description} onChange={(e) => set("description", e.target.value)} placeholder="Ex. : fourniture et pose d'une prise de courant 16A…" />{err("description")}</label>
       <div className="grid grid-cols-2 gap-3">
         <label className="block space-y-1 text-sm"><span>Marque</span><input className={input} value={d.brand} onChange={(e) => set("brand", e.target.value)} placeholder="Legrand, Thermor…" />{err("brand")}</label>
         <label className="block space-y-1 text-sm"><span>Référence</span><input className={input} value={d.reference} onChange={(e) => set("reference", e.target.value)} />{err("reference")}</label>

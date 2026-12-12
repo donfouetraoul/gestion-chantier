@@ -20,7 +20,7 @@ export function CompanyPanel() {
 
   useEffect(() => {
     try {
-      return watchCompany((x) => { if (!loaded.current) { loaded.current = true; setC({ ...x, siret: formatSiret(x.siret) }); } });
+      return watchCompany((x) => { if (!loaded.current) { loaded.current = true; setC({ ...DEFAULT_COMPANY, ...x, siret: formatSiret(x.siret) }); } });
     } catch { return undefined; }
   }, []);
 
@@ -46,23 +46,23 @@ export function CompanyPanel() {
     finally { setBusy(false); }
   }
 
-  const field = (k: keyof Company, label: string, extra: { mode?: "tel" | "email"; type?: string; placeholder?: string } = {}) => (
+  const field = (k: Exclude<keyof Company, "defaultDepositPercent">, label: string, extra: { mode?: "tel" | "email"; type?: string; placeholder?: string } = {}) => (
     <label className="block space-y-1 text-sm"><span>{label}</span>
-      <input className={input} inputMode={extra.mode} type={extra.type ?? "text"} placeholder={extra.placeholder} value={c[k]} aria-invalid={!!errors[k]} onChange={(e) => set(k, e.target.value as never)} />
+      <input className={input} inputMode={extra.mode} type={extra.type ?? "text"} placeholder={extra.placeholder} value={c[k] as string} aria-invalid={!!errors[k]} onChange={(e) => set(k, e.target.value as never)} />
       {errors[k] && <span role="alert" className="text-red-600 dark:text-red-400">{errors[k]}</span>}</label>
   );
 
   return (
     <form onSubmit={save} aria-label="Entreprise" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
       <h2 className="font-medium">Entreprise</h2>
-      <p className="text-sm text-slate-500">Ces informations apparaissent en en-tête des devis (PDF). Le logo s'affiche aussi dans l'application.</p>
+      <p className="text-sm text-slate-500">Ces informations apparaissent sur les devis (PDF) : en-tête, modes de paiement, pied de page légal. Le logo s'affiche aussi dans l'application.</p>
 
       <div className="flex items-center gap-3">
         <CompanyLogo logo={c.logo} name={c.name} size={72} />
         <div className="flex flex-wrap gap-2">
           <input ref={file} type="file" accept="image/*" aria-label="Importer un logo" className="sr-only" onChange={(e) => pickLogo(e.target.files?.[0])} />
           <button type="button" onClick={() => file.current?.click()} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700"><ImagePlus size={16} aria-hidden /> Importer un logo</button>
-          {c.logo && <button type="button" onClick={() => set("logo", "")} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700"><RotateCcw size={16} aria-hidden /> Logo proposé</button>}
+          {c.logo && <button type="button" onClick={() => set("logo", "")} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700"><RotateCcw size={16} aria-hidden /> Logo d'origine</button>}
         </div>
       </div>
       {errors.logo && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errors.logo}</p>}
@@ -73,7 +73,23 @@ export function CompanyPanel() {
         {field("phone", "Téléphone", { mode: "tel", type: "tel" })}
         {field("email", "E-mail", { mode: "email", type: "email" })}
       </div>
-      {field("address", "Adresse")}
+      {field("address", "Adresse (rue, puis code postal et ville)")}
+      {field("legalName", "Nom légal (pied de page des devis)", { placeholder: "DJINCE ELEC EI" })}
+      <label className="block space-y-1 text-sm"><span>Assurance (pied de page des devis)</span>
+        <textarea className={input} rows={2} value={c.insurance} onChange={(e) => set("insurance", e.target.value)} placeholder="RCP et décennale : assureur, n° de contrat, adresse" />
+        {errors.insurance && <span role="alert" className="text-red-600 dark:text-red-400">{errors.insurance}</span>}</label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("iban", "IBAN (virement)", { placeholder: "FR76 …" })}
+        {field("bic", "BIC")}
+      </div>
+      {field("vatNote", "Mention TVA (vide = devis avec TVA)", { placeholder: "TVA non applicable, art. 293 B du CGI" })}
+      <label className="block space-y-1 text-sm"><span>Acompte proposé par défaut sur les nouveaux devis (%)</span>
+        <input className={input} inputMode="decimal" value={c.defaultDepositPercent || ""} placeholder="aucun" aria-invalid={!!errors.defaultDepositPercent}
+          onChange={(e) => { const n = parseFloat(e.target.value.replace(",", ".")); set("defaultDepositPercent", Number.isFinite(n) ? n : 0); }} />
+        {errors.defaultDepositPercent && <span role="alert" className="text-red-600 dark:text-red-400">{errors.defaultDepositPercent}</span>}</label>
+      <label className="block space-y-1 text-sm"><span>Introduction par défaut des nouveaux devis (facultatif)</span>
+        <textarea className={input} rows={2} value={c.defaultIntro} onChange={(e) => set("defaultIntro", e.target.value)} />
+        {errors.defaultIntro && <span role="alert" className="text-red-600 dark:text-red-400">{errors.defaultIntro}</span>}</label>
       <label className="block space-y-1 text-sm"><span>Conditions de paiement (affichées sur les devis)</span>
         <textarea className={input} rows={3} value={c.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} placeholder="Ex. : acompte à la commande, solde à la fin des travaux…" />
         {errors.paymentTerms && <span role="alert" className="text-red-600 dark:text-red-400">{errors.paymentTerms}</span>}</label>

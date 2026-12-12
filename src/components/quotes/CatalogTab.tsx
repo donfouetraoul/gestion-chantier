@@ -69,7 +69,7 @@ export function CatalogTab({ uid }: { uid: string }) {
 
       {items && items.length > 0 && (
         <div className="text-right">
-          <button onClick={seed} className="text-sm text-brand-700 underline dark:text-orange-400">Ajouter la liste de départ (sans doublon)</button>
+          <button onClick={seed} className="text-sm text-brand-700 underline dark:text-orange-400">Ajouter la liste de départ et les prestations de Djince (sans doublon)</button>
         </div>
       )}
 
@@ -79,7 +79,7 @@ export function CatalogTab({ uid }: { uid: string }) {
           <button onClick={seed} className="rounded-lg border border-brand-600 px-4 py-2 font-medium text-brand-700 dark:text-orange-400">
             Ajouter une liste de départ
           </button>
-          <p className="text-xs text-slate-500">Environ 225 équipements (électricité, câbles, éclairage, plomberie, chauffage et climatisation, ventilation, sécurité, divers). Prix à 0 : à renseigner.</p>
+          <p className="text-xs text-slate-500">Environ 250 équipements et prestations de Djince (électricité, câbles, éclairage, plomberie, chauffage et climatisation, ventilation, sécurité, divers). Les prestations de Djince ont leurs prix ; les équipements sont à 0 (à renseigner).</p>
         </div>
       )}
 

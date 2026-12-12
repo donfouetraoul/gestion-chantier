@@ -11,11 +11,11 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 function parseLine(d: DocumentData): QuoteLine {
-  return { id: str(d?.id) || newId(), equipmentId: str(d?.equipmentId), name: str(d?.name), unit: str(d?.unit) || "pièce", qty: num(d?.qty), unitCents: num(d?.unitCents) };
+  return { id: str(d?.id) || newId(), equipmentId: str(d?.equipmentId), name: str(d?.name), description: str(d?.description), unit: str(d?.unit) || "pièce", qty: num(d?.qty), unitCents: num(d?.unitCents) };
 }
 function parseSection(d: DocumentData, i: number): QuoteSection {
   return {
-    id: str(d?.id) || `s${i}`, roomId: str(d?.roomId), label: str(d?.label),
+    id: str(d?.id) || `s${i}`, roomId: str(d?.roomId), zone: str(d?.zone), label: str(d?.label),
     lines: Array.isArray(d?.lines) ? d.lines.map(parseLine) : [], labourLabel: str(d?.labourLabel), labourCents: num(d?.labourCents),
   };
 }
@@ -29,6 +29,7 @@ export function parseQuote(id: string, d: DocumentData): Quote {
     title: str(d.title), date: str(d.date), validityDays: num(d.validityDays) || 30, status,
     sections: Array.isArray(d.sections) ? d.sections.map(parseSection) : [],
     globalLabourLabel: str(d.globalLabourLabel), globalLabourCents: num(d.globalLabourCents), notes: str(d.notes), totalCents: 0,
+    intro: str(d.intro), revision: num(d.revision), durationDays: num(d.durationDays), depositPercent: num(d.depositPercent),
     appliedAt: str(d.appliedAt) || undefined, appliedCents: typeof d.appliedCents === "number" ? d.appliedCents : undefined,
   };
   q.totalCents = quoteTotal(q);
@@ -42,7 +43,7 @@ export function watchQuotes(cb: (q: Quote[]) => void, onError?: (e: unknown) => 
 
 /** Firestore refuse les valeurs « undefined » : on retire les champs facultatifs absents. */
 const clean = (q: QuoteDraft): QuoteDraft => {
-  const out = { ...q, title: q.title.trim(), notes: q.notes.trim(), totalCents: quoteTotal(q) } as Record<string, unknown>;
+  const out = { ...q, title: q.title.trim(), notes: q.notes.trim(), intro: q.intro.trim(), number: q.number.trim(), totalCents: quoteTotal(q) } as Record<string, unknown>;
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out as unknown as QuoteDraft;
 };

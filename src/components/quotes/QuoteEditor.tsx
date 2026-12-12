@@ -8,7 +8,7 @@ import { Modal } from "@/components/ui/Modal";
 import { SendQuoteDialog } from "@/components/quotes/SendQuoteDialog";
 import {
   QUOTE_STATUS_LABELS, QUOTE_STATUSES, emptySection, equipmentTotal, freeLine, isValidEmail, labourTotal, lineFromEquipment, lineTotal,
-  planQuoteBilling, quoteTotal, sectionTotal, validateQuote, withTotal, type Quote, type QuoteDraft, type QuoteLine, type QuoteSection, type QuoteStatus,
+  depositCents, planQuoteBilling, quoteTotal, sectionTotal, validateQuote, withTotal, type Quote, type QuoteDraft, type QuoteLine, type QuoteSection, type QuoteStatus,
 } from "@/lib/quotes";
 import { dbErrorMessage } from "@/lib/dbErrors";
 import { useCompany } from "@/lib/useCompany";
@@ -95,11 +95,27 @@ export function QuoteEditor({ initial, id, issuer, project, finance, onSave, onB
           <input className={input} value={q.title} onChange={(e) => setQ({ ...q, title: e.target.value })} aria-invalid={!!errors.title} />
           {errors.title && <span role="alert" className="text-red-600 dark:text-red-400">{errors.title}</span>}</label>
         <div className="grid grid-cols-2 gap-3">
+          <label className="block space-y-1 text-sm"><span>Numéro du devis</span>
+            <input className={input} value={q.number} onChange={(e) => setQ({ ...q, number: e.target.value })} aria-invalid={!!errors.number} />
+            {errors.number && <span role="alert" className="text-red-600 dark:text-red-400">{errors.number}</span>}</label>
+          <label className="block space-y-1 text-sm"><span>Révision (Rév. #)</span>
+            <input className={input} inputMode="numeric" value={q.revision || ""} placeholder="aucune" onChange={(e) => setQ({ ...q, revision: Math.max(0, Math.min(999, parseInt(e.target.value.replace(/\D/g, ""), 10) || 0)) })} /></label>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
           <label className="block space-y-1 text-sm"><span>Date</span><input type="date" className={input} value={q.date} onChange={(e) => setQ({ ...q, date: e.target.value })} />
             {errors.date && <span role="alert" className="text-red-600 dark:text-red-400">{errors.date}</span>}</label>
           <label className="block space-y-1 text-sm"><span>Validité (jours)</span>
             <select className={input} value={q.validityDays} onChange={(e) => setQ({ ...q, validityDays: Number(e.target.value) })}>{[15, 30, 45, 60, 90].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block space-y-1 text-sm"><span>Durée estimée (jours)</span>
+            <input className={input} inputMode="numeric" value={q.durationDays || ""} placeholder="non indiquée" onChange={(e) => setQ({ ...q, durationDays: Math.max(0, Math.min(999, parseInt(e.target.value.replace(/\D/g, ""), 10) || 0)) })} /></label>
+          <label className="block space-y-1 text-sm"><span>Acompte à la signature (%)</span>
+            <input className={input} inputMode="decimal" value={q.depositPercent || ""} placeholder="aucun" onChange={(e) => { const n = parseFloat(e.target.value.replace(",", ".")); setQ({ ...q, depositPercent: Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0 }); }} />
+            {errors.deposit && <span role="alert" className="text-red-600 dark:text-red-400">{errors.deposit}</span>}</label>
+        </div>
+        <label className="block space-y-1 text-sm"><span>Introduction (description des travaux, en haut du devis)</span>
+          <textarea className={input} rows={3} value={q.intro} onChange={(e) => setQ({ ...q, intro: e.target.value })} placeholder="Ex. : Remise à neuf de l'installation complète aux normes…" /></label>
         <div className="rounded-lg bg-slate-100 p-3 text-sm dark:bg-slate-800">
           <p className="font-medium">{q.client.name || "Client non renseigné"}</p>
           {q.client.address && <p>{q.client.address}</p>}
@@ -113,12 +129,13 @@ export function QuoteEditor({ initial, id, issuer, project, finance, onSave, onB
       {errors.sections && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errors.sections}</p>}
       {errors.lines && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errors.lines}</p>}
 
+      <datalist id="zones">{["Rez de chaussée", "Étage", "Sous-sol", "Combles", "Extérieur"].map((z) => <option key={z} value={z} />)}</datalist>
       {q.sections.map((s) => (
         <section key={s.id} aria-label={s.label || "Pièce"} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
           <button type="button" aria-expanded={openId === s.id} onClick={() => setOpenId(openId === s.id ? null : s.id)}
             className="flex w-full items-center gap-2 text-left">
             {openId === s.id ? <ChevronDown size={18} aria-hidden /> : <ChevronRight size={18} aria-hidden />}
-            <span className="min-w-0 flex-1 truncate font-medium">{s.label || "Pièce"}<span className="ml-2 text-xs font-normal text-slate-500">{s.lines.length} équipement{s.lines.length > 1 ? "s" : ""}</span></span>
+            <span className="min-w-0 flex-1 truncate font-medium">{s.label || "Pièce"}<span className="ml-2 text-xs font-normal text-slate-500">{s.zone ? `${s.zone} · ` : ""}{s.lines.length} ligne{s.lines.length > 1 ? "s" : ""}</span></span>
             <Amount className="shrink-0 text-sm font-medium">{formatEuros(sectionTotal(s))}</Amount>
           </button>
           {openId === s.id && <div className="mt-3 space-y-3">
@@ -128,24 +145,28 @@ export function QuoteEditor({ initial, id, issuer, project, finance, onSave, onB
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 size={18} aria-hidden /></button>
           </div>
 
-          {s.lines.length === 0 && <p className="text-sm text-slate-500">Aucun équipement dans cette pièce.</p>}
+          <label className="block space-y-1 text-sm"><span>Niveau / zone (regroupe les pièces sur le devis)</span>
+            <input aria-label={`Niveau de ${s.label || "la pièce"}`} list="zones" className={input} value={s.zone} onChange={(e) => patchSection(s.id, (x) => ({ ...x, zone: e.target.value }))} placeholder="Ex. : Rez de chaussée, Étage (facultatif)" /></label>
+
+          {s.lines.length === 0 && <p className="text-sm text-slate-500">Aucune prestation ni équipement dans cette pièce.</p>}
           {s.lines.map((l, i) => (
             <div key={l.id} className="space-y-1.5 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
               <div className="flex items-center gap-2">
                 <input aria-label="Désignation" className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" value={l.name} onChange={(e) => patchLine(s.id, i, { name: e.target.value })} />
                 <button type="button" aria-label={`Retirer ${l.name}`} onClick={() => patchSection(s.id, (x) => ({ ...x, lines: x.lines.filter((_, k) => k !== i) }))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"><Trash2 size={16} aria-hidden /></button>
               </div>
+              <textarea aria-label={`Description ${l.name}`} rows={l.description ? 2 : 1} className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900" value={l.description} onChange={(e) => patchLine(s.id, i, { description: e.target.value })} placeholder="Description (facultatif) : fourniture et pose de…" />
               <div className="grid grid-cols-[5rem_1fr_1fr] items-center gap-2 text-sm">
                 <QtyField label={`Quantité ${l.name}`} unit={l.unit} value={l.qty} onChange={(n) => patchLine(s.id, i, { qty: n })} />
                 <MoneyInput label={`Prix unitaire ${l.name} (par ${l.unit})`} value={l.unitCents} onChange={(c) => patchLine(s.id, i, { unitCents: c })} />
                 <Amount className="text-right font-medium">{formatEuros(lineTotal(l))}</Amount>
               </div>
-              <p className="text-xs text-slate-500">{l.unit} · prix TTC par {l.unit}</p>
+              <p className="text-xs text-slate-500">{l.unit} · prix par {l.unit}</p>
             </div>
           ))}
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setPicker(s.id)} className="inline-flex items-center gap-1 rounded-lg border border-brand-600 px-3 py-2 text-sm font-medium text-brand-700 dark:text-orange-400"><Plus size={16} aria-hidden /> Équipement du catalogue</button>
+            <button type="button" onClick={() => setPicker(s.id)} className="inline-flex items-center gap-1 rounded-lg border border-brand-600 px-3 py-2 text-sm font-medium text-brand-700 dark:text-orange-400"><Plus size={16} aria-hidden /> Prestation / équipement du catalogue</button>
             <button type="button" onClick={() => patchSection(s.id, (x) => ({ ...x, lines: [...x.lines, freeLine()] }))} className="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">Ligne libre</button>
           </div>
 
@@ -183,7 +204,8 @@ export function QuoteEditor({ initial, id, issuer, project, finance, onSave, onB
       <div className="space-y-1 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800">
         <p className="flex justify-between"><span>Équipements</span><Amount>{formatEuros(equipmentTotal(q))}</Amount></p>
         <p className="flex justify-between"><span>Main d'œuvre</span><Amount>{formatEuros(labourTotal(q))}</Amount></p>
-        <p className="flex justify-between text-base font-semibold"><span>Total TTC</span><Amount>{formatEuros(total)}</Amount></p>
+        <p className="flex justify-between text-base font-semibold"><span>Total{company.vatNote ? " (HT = TTC, TVA non applicable)" : " TTC"}</span><Amount>{formatEuros(total)}</Amount></p>
+        {q.depositPercent > 0 && <p className="flex justify-between"><span>Acompte à la signature ({q.depositPercent} %)</span><Amount>{formatEuros(depositCents(q))}</Amount></p>}
       </div>
 
       {fail && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{fail}</p>}

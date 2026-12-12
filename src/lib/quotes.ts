@@ -20,6 +20,7 @@ export interface QuoteLine {
   id: string; // identifiant local stable (clé d'affichage)
   equipmentId: string; // "" = ligne libre
   name: string;
+  description: string; // texte après le nom (ex. « fourniture et pose d'une prise… »), facultatif
   unit: string;
   qty: number; // jusqu'à 2 décimales (ex. 12,5 m)
   unitCents: number; // prix unitaire TTC
@@ -28,6 +29,7 @@ export interface QuoteLine {
 export interface QuoteSection {
   id: string;
   roomId: string; // "" = section libre
+  zone: string; // niveau / zone (« Rez de chaussée », « Étage »…) : regroupe les pièces sur le devis ; "" = aucun
   label: string;
   lines: QuoteLine[];
   labourLabel: string;
@@ -53,6 +55,10 @@ export interface Quote {
   globalLabourLabel: string;
   globalLabourCents: number;
   notes: string;
+  intro: string; // paragraphe d'introduction (description des travaux)
+  revision: number; // « Rév. #n » ; 0 = aucune
+  durationDays: number; // durée estimée des travaux ; 0 = non indiquée
+  depositPercent: number; // acompte à la signature, en % du total ; 0 = aucun
   totalCents: number;
   appliedAt?: string; // date à laquelle le montant a été appliqué au projet (facturation)
   appliedCents?: number;
@@ -88,34 +94,46 @@ export function newId(): string {
 }
 
 export function emptySection(label = "", roomId = ""): QuoteSection {
-  return { id: newId(), roomId, label, lines: [], labourLabel: "Main d'œuvre", labourCents: 0 };
+  return { id: newId(), roomId, zone: "", label, lines: [], labourLabel: "Main d'œuvre", labourCents: 0 };
 }
 
 export function freeLine(): QuoteLine {
-  return { id: newId(), equipmentId: "", name: "Ligne libre", unit: "pièce", qty: 1, unitCents: 0 };
+  return { id: newId(), equipmentId: "", name: "Ligne libre", description: "", unit: "pièce", qty: 1, unitCents: 0 };
 }
 
 export function lineFromEquipment(e: Equipment, qty = 1): QuoteLine {
-  return { id: newId(), equipmentId: e.id, name: [e.name, e.brand].filter(Boolean).join(" — "), unit: e.unit, qty, unitCents: e.priceCents };
+  return { id: newId(), equipmentId: e.id, name: [e.name, e.brand].filter(Boolean).join(" — "), description: e.description, unit: e.unit, qty, unitCents: e.priceCents };
 }
 
 export function clientSnapshot(c: Pick<Client, "name" | "contactName" | "email" | "phone" | "street" | "zip" | "city">): QuoteClient {
   return { name: c.name, contactName: c.contactName, email: c.email, phone: c.phone, address: formatAddress(c) };
 }
 
-/** Prochain numéro DEV-AAAA-001, 002… selon les devis existants de l'année. */
+/** Prochain numéro D202600048 (D + année + 5 chiffres), à la suite des devis existants de l'année (anciens « DEV-AAAA-NNN » compris). */
 export function nextQuoteNumber(existing: string[], date: string): string {
   const year = date.slice(0, 4);
-  const re = new RegExp(`^DEV-${year}-(\\d+)$`);
+  const re = new RegExp(`^(?:D${year}(\\d{5})|DEV-${year}-(\\d+))$`);
   const max = existing.reduce((m, n) => {
     const hit = re.exec(n);
-    return hit ? Math.max(m, parseInt(hit[1], 10)) : m;
+    return hit ? Math.max(m, parseInt(hit[1] ?? hit[2], 10)) : m;
   }, 0);
-  return `DEV-${year}-${String(max + 1).padStart(3, "0")}`;
+  return `D${year}${String(max + 1).padStart(5, "0")}`;
+}
+
+/** Acompte à la signature (TTC) : pourcentage du total, arrondi au centime. */
+export function depositCents(q: Pick<Quote, "sections" | "globalLabourCents" | "depositPercent">): number {
+  return (q.depositPercent ?? 0) > 0 ? Math.round((quoteTotal(q) * q.depositPercent) / 100) : 0;
+}
+
+/** Date de fin de validité : date + nombre de jours (AAAA-MM-JJ). */
+export function validUntil(date: string, days: number): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 /** Nouveau devis : une section par pièce (non archivée) du projet, infos du client copiées. */
-export function newQuote(p: { project: Project; rooms: Room[]; client: Client | null; existingNumbers: string[]; today: string }): QuoteDraft {
+export function newQuote(p: { project: Project; rooms: Room[]; client: Client | null; existingNumbers: string[]; today: string; defaults?: { depositPercent?: number; intro?: string } }): QuoteDraft {
   const { project, rooms, client, today } = p;
   const q: QuoteDraft = {
     number: nextQuoteNumber(p.existingNumbers, today),
@@ -123,15 +141,19 @@ export function newQuote(p: { project: Project; rooms: Room[]; client: Client | 
     client: client ? clientSnapshot(client) : { name: project.clientName, contactName: "", email: "", phone: "", address: formatAddress(project) },
     title: project.name, date: today, validityDays: 30, status: "draft",
     sections: rooms.filter((r) => !r.archived).sort((a, b) => a.order - b.order).map((r) => emptySection(r.label, r.id)),
-    globalLabourLabel: "Main d'œuvre générale", globalLabourCents: 0, notes: "", totalCents: 0,
+    globalLabourLabel: "Main d'œuvre générale", globalLabourCents: 0, notes: "",
+    intro: p.defaults?.intro ?? "", revision: 0, durationDays: 0, depositPercent: p.defaults?.depositPercent ?? 0, totalCents: 0,
   };
   return q;
 }
 
-export type QuoteErrors = { title?: string; date?: string; sections?: string; lines?: string };
+export type QuoteErrors = { number?: string; deposit?: string; title?: string; date?: string; sections?: string; lines?: string };
 
 export function validateQuote(q: QuoteDraft): QuoteErrors {
   const e: QuoteErrors = {};
+  if (!(q.number ?? "").trim() || q.number.length > 30) e.number = "Numéro de devis obligatoire (30 caractères maximum).";
+  const dep = q.depositPercent ?? 0;
+  if (!(dep >= 0 && dep <= 100)) e.deposit = "Acompte entre 0 et 100 %.";
   if (!q.title.trim()) e.title = "Le titre est obligatoire.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date)) e.date = "Date invalide.";
   if (q.sections.length === 0) e.sections = "Ajoutez au moins une pièce.";

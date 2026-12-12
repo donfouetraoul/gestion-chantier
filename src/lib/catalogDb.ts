@@ -10,7 +10,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 export function parseEquipment(id: string, d: DocumentData): Equipment {
   return {
     id, name: str(d.name), category: str(d.category) || "Autre", brand: str(d.brand), reference: str(d.reference),
-    unit: str(d.unit) || "pièce", priceCents: typeof d.priceCents === "number" ? d.priceCents : 0, archived: d.archived === true,
+    unit: str(d.unit) || "pièce", description: str(d.description), priceCents: typeof d.priceCents === "number" ? d.priceCents : 0, archived: d.archived === true,
   };
 }
 
