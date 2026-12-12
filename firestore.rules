@@ -266,6 +266,34 @@ service cloud.firestore {
         && request.resource.data.rooms is map;
     }
 
+    // Plans du projet (images ou PDF) stockés en morceaux base64 dans Firestore (pas de Cloud Storage gratuit).
+    match /projectFiles/{fileId} {
+      allow read: if canSeeProject(resource.data.projectId);
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['projectId', 'name', 'kind', 'mime', 'size', 'chunks', 'uploadedBy', 'uploadedByName', 'createdAt'])
+        && request.resource.data.projectId is string
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.kind in ['image', 'pdf']
+        && request.resource.data.mime in ['image/jpeg', 'application/pdf']
+        && request.resource.data.size is number && request.resource.data.size >= 0 && request.resource.data.size <= 3500000
+        && request.resource.data.chunks is int && request.resource.data.chunks >= 1 && request.resource.data.chunks <= 8
+        && request.resource.data.uploadedBy == uid();
+      allow delete: if isStaff();
+      allow update: if false;
+
+      match /chunks/{chunkId} {
+        allow read: if canSeeProject(get(/databases/$(database)/documents/projectFiles/$(fileId)).data.projectId);
+        // Le fichier parent est créé dans le même lot : on lit son état « après ».
+        allow create: if isStaff()
+          && getAfter(/databases/$(database)/documents/projectFiles/$(fileId)).data.projectId is string
+          && request.resource.data.keys().hasOnly(['i', 'data'])
+          && request.resource.data.i is int && request.resource.data.data is string
+          && request.resource.data.data.size() <= 700000;
+        allow delete: if isStaff();
+        allow update: if false;
+      }
+    }
+
     match /quotes/{quoteId} {
       allow read, delete: if isAdmin();
       allow create, update: if isAdmin()
