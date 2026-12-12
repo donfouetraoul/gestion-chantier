@@ -10,6 +10,7 @@ import { isAdminRole } from "@/lib/auth/rbac";
 import { ProjectExternals } from "@/components/ProjectExternals";
 import { watchProjectLines } from "@/lib/externalsDb";
 import type { ProjectExternalLine } from "@/lib/externals";
+import { ProjectFilesPanel } from "@/components/ProjectFilesPanel";
 import { RoomsSection } from "@/components/RoomsSection";
 import { Accordion } from "@/components/ui/Accordion";
 import { KebabMenu } from "@/components/ui/KebabMenu";
@@ -69,6 +70,10 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
             <FileText size={16} aria-hidden /> Créer le devis du projet (reprend les prestations des pièces)
           </Link>
         )}
+      </Accordion>
+
+      <Accordion title="Plans et documents">
+        <ProjectFilesPanel projectId={p.id} canEdit={role !== "worker"} uid={uid} uploaderName={me} />
       </Accordion>
 
       {moves.length > 0 && (

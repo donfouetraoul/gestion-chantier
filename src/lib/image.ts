@@ -8,9 +8,10 @@ export function fitSize(w: number, h: number, maxSide = MAX_SIDE): { width: numb
 }
 
 /** Compresse une photo en JPEG (≤ ~280 Ko de base64) : on baisse la qualité puis la taille jusqu'à passer sous la limite. */
-export async function compressImage(file: File): Promise<{ data: string; width: number; height: number }> {
+export async function compressImage(file: File, opts: { maxChars?: number; maxSide?: number } = {}): Promise<{ data: string; width: number; height: number }> {
   const bitmap = await createImageBitmap(file);
-  let side = MAX_SIDE;
+  const maxChars = opts.maxChars ?? MAX_PHOTO_CHARS;
+  let side = opts.maxSide ?? MAX_SIDE;
   for (let attempt = 0; attempt < 5; attempt++) {
     const { width, height } = fitSize(bitmap.width, bitmap.height, side);
     const canvas = document.createElement("canvas");
@@ -21,7 +22,7 @@ export async function compressImage(file: File): Promise<{ data: string; width: 
     ctx.drawImage(bitmap, 0, 0, width, height);
     for (const quality of [0.75, 0.6, 0.5, 0.4]) {
       const data = canvas.toDataURL("image/jpeg", quality);
-      if (data.length <= MAX_PHOTO_CHARS) return { data, width, height };
+      if (data.length <= maxChars) return { data, width, height };
     }
     side = Math.round(side * 0.75);
   }
