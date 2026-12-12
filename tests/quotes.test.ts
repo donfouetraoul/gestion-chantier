@@ -13,8 +13,8 @@ const client = { id: "c1", name: "Dupont", contactName: "", email: "d@x.fr", pho
 
 function draft(): QuoteDraft {
   const q = newQuote({ project, rooms: [room("r2", "Cuisine", 2), room("r1", "Salon", 1), room("r3", "Vieux", 3, true)], client, existingNumbers: [], today: "2026-12-10" });
-  q.sections[0].lines.push({ id: "a", equipmentId: "e1", name: "Prise", unit: "pièce", qty: 4, unitCents: 1250 });
-  q.sections[0].lines.push({ id: "b", equipmentId: "e2", name: "Câble", unit: "mètre", qty: 12.5, unitCents: 199 });
+  q.sections[0].lines.push({ id: "a", equipmentId: "e1", name: "Prise", description: "", unit: "pièce", qty: 4, unitCents: 1250 });
+  q.sections[0].lines.push({ id: "b", equipmentId: "e2", name: "Câble", description: "", unit: "mètre", qty: 12.5, unitCents: 199 });
   q.sections[0].labourCents = 20000;
   q.globalLabourCents = 5000;
   return q;
@@ -51,12 +51,13 @@ describe("création d'un devis", () => {
     expect(q.client.email).toBe("");
   });
   it("numérotation DEV-AAAA-NNN par année", () => {
-    expect(nextQuoteNumber([], "2026-12-10")).toBe("DEV-2026-001");
-    expect(nextQuoteNumber(["DEV-2026-001", "DEV-2026-007", "DEV-2025-099"], "2026-01-02")).toBe("DEV-2026-008");
-    expect(nextQuoteNumber(["DEV-2026-007"], "2027-01-02")).toBe("DEV-2027-001");
+    expect(nextQuoteNumber([], "2026-12-10")).toBe("D202600001");
+    expect(nextQuoteNumber(["DEV-2026-001", "DEV-2026-007", "DEV-2025-099"], "2026-01-02")).toBe("D202600008");
+    expect(nextQuoteNumber(["D202600047", "DEV-2026-007"], "2026-05-02")).toBe("D202600048");
+    expect(nextQuoteNumber(["D202600047"], "2027-01-02")).toBe("D202700001");
   });
   it("ligne depuis le catalogue : prix, unité et marque repris", () => {
-    const l = lineFromEquipment({ id: "e", name: "Prise 2P+T", category: "", brand: "Legrand", reference: "", unit: "pièce", priceCents: 990, archived: false });
+    const l = lineFromEquipment({ id: "e", name: "Prise 2P+T", category: "", brand: "Legrand", reference: "", unit: "pièce", priceCents: 990, description: "", archived: false });
     expect(l).toMatchObject({ equipmentId: "e", name: "Prise 2P+T — Legrand", unitCents: 990, qty: 1 });
   });
 });
@@ -98,7 +99,7 @@ describe("e-mail et fichier", () => {
     expect(quoteFileName({ number: "DEV-2026-001", client: { ...q.client, name: "Éric & Fils" } })).toBe("DEV-2026-001-Eric-Fils.pdf");
   });
   it("objet et corps mentionnent numéro, titre et total TTC", () => {
-    expect(mailSubject(q)).toContain("DEV-2026-001");
+    expect(mailSubject(q)).toContain("D202600001");
     const body = mailBody({ ...q, number: "DEV-2026-001" }, "Djince");
     expect(body).toContain("324,88");
     expect(body).toContain("Bonjour Dupont");

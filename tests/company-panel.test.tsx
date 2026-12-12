@@ -16,7 +16,7 @@ describe("Fiche entreprise", () => {
     expect(screen.getByLabelText(/Raison sociale/)).toHaveValue("DJINCE ELEC");
     expect(screen.getByLabelText(/SIRET/)).toHaveValue("897 881 066 00020");
     expect(screen.getByAltText("Logo DJINCE ELEC")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Logo proposé/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Logo d'origine/ })).toBeNull();
   });
   it("refuse un SIRET incomplet, enregistre sinon (SIRET sans espaces, conditions de paiement)", async () => {
     render(<CompanyPanel />);
@@ -36,8 +36,8 @@ describe("Fiche entreprise", () => {
     const input = screen.getByLabelText("Importer un logo");
     fireEvent.change(input, { target: { files: [new File(["x"], "logo.png", { type: "image/png" })] } });
     await waitFor(() => expect(screen.getByAltText("Logo DJINCE ELEC").getAttribute("src")).toBe("data:image/jpeg;base64,AAAA"));
-    fireEvent.click(screen.getByRole("button", { name: /Logo proposé/ }));
-    expect(screen.getByAltText("Logo DJINCE ELEC").getAttribute("src")).toContain("image/svg+xml");
+    fireEvent.click(screen.getByRole("button", { name: /Logo d'origine/ }));
+    expect(screen.getByAltText("Logo DJINCE ELEC").getAttribute("src")).toContain("data:image/jpeg;base64,/9j/");
   });
   it("refus Firebase : message avec la marche à suivre", async () => {
     h.save.mockRejectedValueOnce({ code: "permission-denied" } as never);

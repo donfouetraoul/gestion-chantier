@@ -80,11 +80,11 @@ describe("Devis", () => {
     expect(screen.getByText(/Aucun devis/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Nouveau devis/ }));
     fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
-    expect(await screen.findByText("Devis DEV-" + new Date().getFullYear() + "-001")).toBeInTheDocument();
+    expect(await screen.findByText("Devis D" + new Date().getFullYear() + "00001")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Salon")).toBeInTheDocument();
     expect(screen.getByDisplayValue("d@x.fr")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Équipement du catalogue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Prestation \/ équipement du catalogue/ }));
     act(() => h.equip!([equip()]));
     const pick = () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Prise 2P\+T/ }));
     pick();
@@ -103,7 +103,7 @@ describe("Devis", () => {
     const saved = (h.createQuote.mock.calls[0] as unknown[])[0] as { totalCents: number; sections: { lines: unknown[] }[] };
     expect(saved.totalCents).toBe(27500);
     expect(saved.sections[0].lines).toHaveLength(1);
-    await waitFor(() => expect(screen.queryByText(/^Devis DEV-/)).toBeNull()); // retour à la liste
+    await waitFor(() => expect(screen.queryByText(/^Devis D\d{9}$/)).toBeNull()); // retour à la liste
   });
 
   it("liste : numéro, client, statut, total ; suppression après confirmation", async () => {
@@ -168,7 +168,7 @@ describe("Droits, pièces repliables, quantités", () => {
   });
   it("quantité : liste de 1 à 10 pour une pièce, saisie libre pour des mètres", async () => {
     await start();
-    fireEvent.click(screen.getByRole("button", { name: /Équipement du catalogue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Prestation \/ équipement du catalogue/ }));
     act(() => h.equip!([equip(), equip({ id: "e2", name: "Câble 2,5", unit: "mètre", brand: "" })]));
     const dlg = () => within(screen.getByRole("dialog"));
     fireEvent.click(dlg().getByRole("button", { name: /Prise 2P\+T/ }));
@@ -190,7 +190,7 @@ describe("Sélecteur d'équipements", () => {
     fireEvent.click(screen.getByRole("button", { name: /Nouveau devis/ }));
     fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
     await screen.findByDisplayValue("Salon");
-    fireEvent.click(screen.getByRole("button", { name: /Équipement du catalogue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Prestation \/ équipement du catalogue/ }));
     act(() => h.equip!([
       equip(), equip({ id: "e2", name: "Câble 2,5", category: "Câbles", brand: "", unit: "mètre" }),
       equip({ id: "e3", name: "Mitigeur", category: "Plomberie", brand: "" }),

@@ -213,7 +213,15 @@ service cloud.firestore {
         && request.resource.data.get('email', '') is string && request.resource.data.get('email', '').size() <= 120
         && request.resource.data.get('address', '') is string && request.resource.data.get('address', '').size() <= 200
         && request.resource.data.get('paymentTerms', '') is string && request.resource.data.get('paymentTerms', '').size() <= 600
-        && request.resource.data.get('logo', '') is string && request.resource.data.get('logo', '').size() <= 150000;
+        && request.resource.data.get('logo', '') is string && request.resource.data.get('logo', '').size() <= 150000
+        && request.resource.data.get('legalName', '') is string && request.resource.data.get('legalName', '').size() <= 80
+        && request.resource.data.get('insurance', '') is string && request.resource.data.get('insurance', '').size() <= 300
+        && request.resource.data.get('iban', '') is string && request.resource.data.get('iban', '').size() <= 34
+        && request.resource.data.get('bic', '') is string && request.resource.data.get('bic', '').size() <= 20
+        && request.resource.data.get('vatNote', '') is string && request.resource.data.get('vatNote', '').size() <= 200
+        && request.resource.data.get('defaultDepositPercent', 0) is number
+        && request.resource.data.get('defaultDepositPercent', 0) >= 0 && request.resource.data.get('defaultDepositPercent', 0) <= 100
+        && request.resource.data.get('defaultIntro', '') is string && request.resource.data.get('defaultIntro', '').size() <= 600;
       allow write: if docId != 'company' && isSuperAdmin()
         && (docId != 'app'
             || (request.resource.data.maintenancePercent is number
@@ -243,6 +251,7 @@ service cloud.firestore {
         && request.resource.data.category is string && request.resource.data.category.size() <= 60
         && request.resource.data.brand is string && request.resource.data.brand.size() <= 60
         && request.resource.data.reference is string && request.resource.data.reference.size() <= 60
+        && request.resource.data.get('description', '') is string && request.resource.data.get('description', '').size() <= 500
         && request.resource.data.unit is string && request.resource.data.unit.size() > 0 && request.resource.data.unit.size() <= 20
         && request.resource.data.priceCents is number && request.resource.data.priceCents >= 0
         && request.resource.data.priceCents <= 9999999999
@@ -261,7 +270,12 @@ service cloud.firestore {
         && request.resource.data.client is map
         && request.resource.data.totalCents is number
         && request.resource.data.totalCents >= 0 && request.resource.data.totalCents <= 9999999999
-        && request.resource.data.globalLabourCents is number && request.resource.data.globalLabourCents >= 0;
+        && request.resource.data.globalLabourCents is number && request.resource.data.globalLabourCents >= 0
+        && request.resource.data.get('intro', '') is string && request.resource.data.get('intro', '').size() <= 1000
+        && request.resource.data.get('revision', 0) is number && request.resource.data.get('revision', 0) >= 0
+        && request.resource.data.get('durationDays', 0) is number && request.resource.data.get('durationDays', 0) >= 0
+        && request.resource.data.get('depositPercent', 0) is number
+        && request.resource.data.get('depositPercent', 0) >= 0 && request.resource.data.get('depositPercent', 0) <= 100;
     }
 
     // ---------- Bibliothèque métier ----------
