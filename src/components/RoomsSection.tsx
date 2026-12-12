@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Archive, ArchiveRestore, BookOpen, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { Accordion } from "@/components/ui/Accordion";
 import { KebabMenu } from "@/components/ui/KebabMenu";
+import { RoomPlanPanel } from "@/components/RoomPlanPanel";
 import { LibraryPicker } from "@/components/LibraryPicker";
 import { TaskForm, draftFromTask, type Assignable } from "@/components/TaskForm";
 import { TaskItem, type Me } from "@/components/TaskItem";
@@ -12,6 +13,9 @@ import { emptyDraft, type Task, type TaskDraft } from "@/lib/tasks";
 import {
   ROOM_STATUS_LABELS, ROOM_STATUS_STYLES, ROOM_TYPES, nextRoomLabels, roomLabelsFor, typeLabel, type Room, type RoomStatus,
 } from "@/lib/rooms";
+import { planTotal, type ProjectPlan } from "@/lib/roomPlan";
+import { watchProjectPlan } from "@/lib/roomPlanDb";
+import { formatEuros } from "@/lib/users";
 import { addRooms, deleteRoom, duplicateRoom, setRoomArchived, updateRoom, watchRooms } from "@/lib/roomsDb";
 
 const field = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
@@ -25,11 +29,13 @@ function Bar({ value }: { value: number }) {
 }
 
 /** Pièces d'un projet : ajout (plusieurs du même type), statut, avancement. Monté seulement quand la fiche est dépliée. */
-export function RoomsSection({ project, canEdit, uid, me, users = [], externals = [] }: {
-  project: Project; canEdit: boolean; uid: string; me?: Me; users?: { uid: string; displayName: string }[]; externals?: { id: string; name: string }[];
+export function RoomsSection({ project, canEdit, canPlan = false, uid, me, users = [], externals = [] }: {
+  project: Project; canEdit: boolean; canPlan?: boolean; uid: string; me?: Me; users?: { uid: string; displayName: string }[]; externals?: { id: string; name: string }[];
 }) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [plan, setPlan] = useState<ProjectPlan>({});
+  const [tab, setTab] = useState<Record<string, "tasks" | "quote">>({});
   const [taskForm, setTaskForm] = useState<{ room: Room; task: Task | null; initial?: TaskDraft } | null>(null);
   const [library, setLibrary] = useState<Room | null>(null);
   const who: Me = me ?? { uid, role: canEdit ? "manager" : "worker", displayName: "" };
@@ -45,6 +51,7 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
 
   useEffect(() => watchRooms(project.id, setRooms), [project.id]);
   useEffect(() => watchProjectTasks(project.id, setTasks), [project.id]);
+  useEffect(() => (canPlan ? watchProjectPlan(project.id, setPlan, () => undefined) : undefined), [project.id, canPlan]);
 
   async function run(action: () => Promise<void>): Promise<boolean> {
     setError(null);
@@ -83,7 +90,7 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
           title={<span className="flex flex-wrap items-center gap-2">{r.label}
             <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ROOM_STATUS_STYLES[r.status]}`}>{ROOM_STATUS_LABELS[r.status]}</span>
             {r.archived && <span className="rounded bg-slate-200 px-1.5 text-xs dark:bg-slate-700">archivée</span>}</span>}
-          subtitle={`${r.progress} %${r.totalCount > 0 ? ` · ${r.doneCount}/${r.totalCount} tâches` : ""}`}
+          subtitle={`${r.progress} %${r.totalCount > 0 ? ` · ${r.doneCount}/${r.totalCount} tâches` : ""}${canPlan && planTotal(plan[r.id]) > 0 ? ` · devis ${formatEuros(planTotal(plan[r.id]))}` : ""}`}
           actions={canEdit ? (
             <KebabMenu label={`Actions pour ${r.label}`} actions={[
               { label: "Modifier", icon: <Pencil size={16} />, onSelect: () => setRenaming({ id: r.id, label: r.label }) },
@@ -117,6 +124,17 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
                 ))}
               </div>
             ) : null}
+            {canPlan && (
+              <div role="tablist" aria-label={`Contenu de ${r.label}`} className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                {([["tasks", "Tâches"], ["quote", "Prestations / devis"]] as const).map(([k, l]) => (
+                  <button key={k} role="tab" aria-selected={(tab[r.id] ?? "tasks") === k} onClick={() => setTab((t) => ({ ...t, [r.id]: k }))}
+                    className={`rounded-lg px-3 py-2 font-medium ${(tab[r.id] ?? "tasks") === k ? "bg-white shadow dark:bg-slate-700" : "text-slate-600 dark:text-slate-300"}`}>{l}</button>
+                ))}
+              </div>
+            )}
+            {canPlan && tab[r.id] === "quote" ? (
+              <RoomPlanPanel projectId={project.id} roomId={r.id} roomLabel={r.label} plan={plan[r.id]} uid={uid} />
+            ) : (
             <div className="space-y-2">
               <p className="font-medium">Tâches</p>
               {tasks.filter((t) => t.roomId === r.id).length === 0 && <p className="text-slate-500">Aucune tâche.</p>}
@@ -133,6 +151,7 @@ export function RoomsSection({ project, canEdit, uid, me, users = [], externals 
                 </div>
               )}
             </div>
+            )}
             {r.notes && <p className="whitespace-pre-wrap">{r.notes}</p>}
           </div>
         </Accordion>
