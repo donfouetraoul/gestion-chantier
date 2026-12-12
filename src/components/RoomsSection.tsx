@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import { Archive, ArchiveRestore, BookOpen, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { Accordion } from "@/components/ui/Accordion";
 import { KebabMenu } from "@/components/ui/KebabMenu";
+import { ProjectGuide } from "@/components/ProjectGuide";
+import { watchQuotes } from "@/lib/quotesDb";
+import type { Quote } from "@/lib/quotes";
 import { RoomPlanPanel } from "@/components/RoomPlanPanel";
 import { LibraryPicker } from "@/components/LibraryPicker";
 import { TaskForm, draftFromTask, type Assignable } from "@/components/TaskForm";
@@ -35,6 +38,7 @@ export function RoomsSection({ project, canEdit, canPlan = false, uid, me, users
   const [rooms, setRooms] = useState<Room[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [plan, setPlan] = useState<ProjectPlan>({});
+  const [quotes, setQuotes] = useState<Quote[]>([]);
   const [tab, setTab] = useState<Record<string, "tasks" | "quote">>({});
   const [taskForm, setTaskForm] = useState<{ room: Room; task: Task | null; initial?: TaskDraft } | null>(null);
   const [library, setLibrary] = useState<Room | null>(null);
@@ -52,6 +56,7 @@ export function RoomsSection({ project, canEdit, canPlan = false, uid, me, users
   useEffect(() => watchRooms(project.id, setRooms), [project.id]);
   useEffect(() => watchProjectTasks(project.id, setTasks), [project.id]);
   useEffect(() => (canPlan ? watchProjectPlan(project.id, setPlan, () => undefined) : undefined), [project.id, canPlan]);
+  useEffect(() => (canPlan ? watchQuotes(setQuotes, () => undefined) : undefined), [canPlan]);
 
   async function run(action: () => Promise<void>): Promise<boolean> {
     setError(null);
@@ -81,6 +86,7 @@ export function RoomsSection({ project, canEdit, canPlan = false, uid, me, users
           <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> archivées ({archivedCount})</label>
         )}
       </div>
+      {canPlan && <ProjectGuide projectId={project.id} rooms={rooms} plan={plan} quotes={quotes} />}
       {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
       {visible.length === 0 && <p className="text-sm text-slate-500">Aucune pièce. {canEdit ? "Ajoutez la première ci-dessous." : ""}</p>}
@@ -133,7 +139,8 @@ export function RoomsSection({ project, canEdit, canPlan = false, uid, me, users
               </div>
             )}
             {canPlan && tab[r.id] === "quote" ? (
-              <RoomPlanPanel projectId={project.id} roomId={r.id} roomLabel={r.label} plan={plan[r.id]} uid={uid} />
+              <RoomPlanPanel projectId={project.id} roomId={r.id} roomLabel={r.label} plan={plan[r.id]} uid={uid}
+                copyFrom={rooms.filter((o) => o.id !== r.id && !o.archived && (plan[o.id]?.lines.length ?? 0) > 0).map((o) => ({ id: o.id, label: o.label, plan: plan[o.id] }))} />
             ) : (
             <div className="space-y-2">
               <p className="font-medium">Tâches</p>
