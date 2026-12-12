@@ -17,6 +17,7 @@ vi.mock("@/lib/projectsDb", () => ({
   watchFinances: (cb: (f: unknown) => void) => { h.fin = cb; return () => {}; },
 }));
 vi.mock("@/lib/companyDb", () => ({ watchCompany: (cb: (c: unknown) => void) => { cb({ name: "DJINCE ELEC", siret: "89788106600020", phone: "", email: "", address: "", paymentTerms: "", logo: "" }); return () => {}; }, saveCompany: vi.fn() }));
+vi.mock("@/lib/roomPlanDb", () => ({ fetchProjectPlan: async () => ({}) }));
 vi.mock("@/lib/logoImage", () => ({ logoForPdf: async () => null }));
 vi.mock("@/lib/clientsDb", () => ({
   watchClients: (cb: (c: unknown[]) => void) => { cb([{ id: "c1", name: "Dupont", contactName: "", email: "d@x.fr", phone: "", street: "1 rue A", zip: "75001", city: "Paris", archived: false }]); return () => {}; },

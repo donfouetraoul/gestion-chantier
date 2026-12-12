@@ -258,6 +258,14 @@ service cloud.firestore {
         && request.resource.data.archived is bool;
     }
 
+    // Prestations et équipements prévus par pièce (prix) : administrateurs seulement ; repris à la création d'un devis.
+    match /projectPlans/{projectId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.projectId == projectId
+        && request.resource.data.rooms is map;
+    }
+
     match /quotes/{quoteId} {
       allow read, delete: if isAdmin();
       allow create, update: if isAdmin()

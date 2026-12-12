@@ -12,3 +12,10 @@
 - L'**IBAN n'est pas dans le code** (dépôt public) : Djince le saisit dans Paramètres → Entreprise.
 - Descriptions de certaines lignes rédigées d'après le modèle de ses devis : à relire.
 - Règles Firestore modifiées : **à republier**. Tests de règles toujours jamais exécutés.
+
+## Ajout : prestations et équipements par pièce, dans le projet
+- Dans la fiche d'un projet → Pièces → ouvrir une pièce : deux onglets **Tâches** (avec la bibliothèque de tâches) et **Prestations / devis** (administrateurs seulement : les prix restent invisibles des intervenants).
+- L'onglet Prestations / devis donne accès au catalogue complet (filtre par catégorie, recherche, ×n, bouton Terminé), lignes libres, quantités, prix, descriptions, niveau (Rez de chaussée, Étage…) et main d'œuvre de la pièce. Bouton **Enregistrer** et total prévu toujours visibles ; le total de la pièce s'affiche aussi dans l'en-tête de la pièce.
+- « Créer le devis du projet » reprend **tout** : pièces, niveaux, prestations, équipements, quantités, prix, main d'œuvre. Le devis reste modifiable ensuite.
+- Stockage : collection admin `projectPlans/{projetId}` (règles Firestore à republier).
+- Le même éditeur de pièce sert dans le projet et dans le devis : saisie unique.

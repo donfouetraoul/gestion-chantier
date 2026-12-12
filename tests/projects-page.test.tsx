@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   cb: {} as Record<string, (d: unknown) => void>,
 }));
 
+vi.mock("@/lib/roomPlanDb", () => ({ watchProjectPlan: () => () => {}, saveRoomPlan: vi.fn() }));
 vi.mock("@/lib/projectsDb", () => ({
   saveProject: h.saveProject, setProjectArchived: h.setProjectArchived,
   duplicateProject: h.duplicateProject, deleteProject: h.deleteProject,

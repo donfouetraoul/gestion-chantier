@@ -93,6 +93,20 @@ describe("quantités", () => {
   it("formatQty", () => { expect(formatQty(2)).toBe("2"); expect(formatQty(12.5)).toBe("12,5"); });
 });
 
+describe("devis repris du projet", () => {
+  it("les prestations saisies par pièce (niveau, lignes, main d'œuvre) sont reprises dans le devis", () => {
+    const l = { id: "x", equipmentId: "e1", name: "Installation prise", description: "fourniture et pose", unit: "pièce", qty: 3, unitCents: 8000 };
+    const q = newQuote({ project, rooms: [room("r2", "Cuisine", 2), room("r1", "Salon", 1)], client, existingNumbers: [], today: "2026-12-10",
+      plan: { r1: { zone: "Étage", lines: [l], labourLabel: "Pose", labourCents: 5000 } } });
+    expect(q.sections.map((s) => s.label)).toEqual(["Salon", "Cuisine"]);
+    expect(q.sections[0]).toMatchObject({ zone: "Étage", labourLabel: "Pose", labourCents: 5000 });
+    expect(q.sections[0].lines[0]).toMatchObject({ name: "Installation prise", qty: 3, unitCents: 8000, description: "fourniture et pose" });
+    expect(q.sections[0].lines[0].id).not.toBe("x");
+    expect(q.sections[1].lines).toHaveLength(0);
+    expect(quoteTotal(q)).toBe(3 * 8000 + 5000);
+  });
+});
+
 describe("e-mail et fichier", () => {
   const q = { ...draft(), totalCents: 32488 };
   it("nom de fichier sans accents ni caractères spéciaux", () => {

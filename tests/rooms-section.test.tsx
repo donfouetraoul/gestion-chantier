@@ -22,6 +22,15 @@ vi.mock("@/lib/roomsDb", () => ({
   deleteRoom: db.deleteRoom, duplicateRoom: db.duplicateRoom,
 }));
 
+const plans = vi.hoisted(() => ({ push: null as null | ((p: unknown) => void), save: vi.fn(async () => {}) }));
+vi.mock("@/lib/roomPlanDb", () => ({
+  watchProjectPlan: (_id: string, cb: (p: unknown) => void) => { plans.push = cb; return () => {}; },
+  saveRoomPlan: plans.save,
+}));
+vi.mock("@/lib/catalogDb", () => ({
+  watchEquipment: (cb: (i: unknown[]) => void) => { cb([{ id: "e1", name: "Installation prise", category: "Prestations électricité", brand: "", reference: "", unit: "pièce", priceCents: 8000, description: "fourniture et pose", archived: false }]); return () => {}; },
+}));
+
 import { RoomsSection } from "@/components/RoomsSection";
 import { emptyProject, type Project } from "@/lib/projects";
 
@@ -167,5 +176,28 @@ describe("RoomsSection (intégration)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Peindre/ }));
     expect(screen.queryByRole("group", { name: "Statut de la tâche" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Bibliothèque/ })).toBeNull();
+  });
+
+  it("onglet « Prestations / devis » réservé aux administrateurs : ajout depuis le catalogue puis enregistrement", async () => {
+    const { unmount } = render(<RoomsSection project={project} canEdit uid="u1" />);
+    show([room("r1", "Salon")]);
+    fireEvent.click(screen.getByText("Salon"));
+    expect(screen.queryByRole("tab", { name: /Prestations/ })).toBeNull();
+    unmount();
+
+    render(<RoomsSection project={project} canEdit canPlan uid="u1" />);
+    show([room("r1", "Salon")]);
+    act(() => plans.push!({ r1: { zone: "", lines: [], labourLabel: "Main d'œuvre", labourCents: 0 } }));
+    fireEvent.click(screen.getByText("Salon"));
+    fireEvent.click(screen.getByRole("tab", { name: /Prestations/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Prestation \/ équipement du catalogue/ }));
+    fireEvent.click(await screen.findByText("Installation prise"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Terminé/ }));
+    expect(screen.getAllByText(/80,00/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(plans.save).toHaveBeenCalled());
+    const [pid, rid, plan] = plans.save.mock.calls[0] as unknown as [string, string, { lines: { name: string; qty: number; unitCents: number; description: string }[] }];
+    expect([pid, rid]).toEqual(["p1", "r1"]);
+    expect(plan.lines[0]).toMatchObject({ name: "Installation prise", qty: 1, unitCents: 8000, description: "fourniture et pose" });
   });
 });
