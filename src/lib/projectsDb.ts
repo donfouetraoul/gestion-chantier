@@ -52,7 +52,7 @@ export function watchFinances(cb: (f: Record<string, ProjectFinance>) => void): 
 /** Crée ou met à jour le projet (+ sa finance si l'appelant est admin) en une seule opération. */
 export async function saveProject(
   id: string | null, data: ProjectData, managerIds: string[], finance: ProjectFinance | null, uid: string,
-): Promise<void> {
+): Promise<string> {
   const { db } = getFirebase();
   const ref = id ? doc(db, "projects", id) : doc(collection(db, "projects"));
   const batch = writeBatch(db);
@@ -61,6 +61,7 @@ export async function saveProject(
   else batch.set(ref, { ...clean, managerIds, progress: 0, archived: false, createdBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   if (finance) batch.set(doc(db, "projectFinance", ref.id), { ...finance, updatedAt: serverTimestamp() });
   await batch.commit();
+  return ref.id;
 }
 
 export async function setProjectArchived(id: string, archived: boolean): Promise<void> {

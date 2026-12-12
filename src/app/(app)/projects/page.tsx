@@ -65,11 +65,6 @@ function Details({ p, users, finance, role, uid, me, onStatus }: {
 
       <Accordion title="Pièces" defaultOpen>
         <RoomsSection project={p} canEdit={role !== "worker"} canPlan={isAdminRole(role)} uid={uid} me={{ uid, role, displayName: me }} users={users} externals={externals} />
-        {isAdminRole(role) && (
-          <Link href={`/quotes/?project=${p.id}`} className="mt-2 inline-flex items-center gap-2 text-brand-700 underline dark:text-orange-400">
-            <FileText size={16} aria-hidden /> Créer le devis du projet (reprend les prestations des pièces)
-          </Link>
-        )}
       </Accordion>
 
       <Accordion title="Plans et documents">
@@ -123,6 +118,7 @@ export default function ProjectsPage() {
   const [filter, setFilter] = useState<ProjectFilter>({ query: "", status: "all", showArchived: false });
   const [editing, setEditing] = useState<Project | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [justCreated, setJustCreated] = useState<string | null>(null); // fiche du projet qui vient d'être créé : ouverte d'office
 
   const role = state.status === "ready" ? state.profile.role : null;
   const uid = state.status === "ready" ? state.profile.uid : "";
@@ -180,6 +176,7 @@ export default function ProjectsPage() {
         {shown.map((p) => (
           <Accordion
             key={p.id}
+            defaultOpen={p.id === justCreated}
             title={<span className="flex flex-wrap items-center gap-2">{p.name}<Badge status={p.status} />
               {isLate(p, today) && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900 dark:text-red-100">En retard</span>}
               {p.archived && <span className="rounded bg-slate-200 px-1.5 text-xs dark:bg-slate-700">archivé</span>}</span>}
@@ -218,7 +215,8 @@ export default function ProjectsPage() {
             onCancel={() => setEditing(null)}
             onSubmit={async (d, finance) => {
               const managerIds = d.memberIds.filter((id) => ["manager", "admin", "superadmin"].includes(users.find((u) => u.uid === id)?.role ?? ""));
-              await saveProject(editing === "new" ? null : editing.id, d, managerIds, finance, uid);
+              const savedId = await saveProject(editing === "new" ? null : editing.id, d, managerIds, finance, uid);
+              if (editing === "new" && typeof savedId === "string") setJustCreated(savedId);
               setEditing(null);
             }}
           />
